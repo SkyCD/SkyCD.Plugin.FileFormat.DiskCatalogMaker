@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <ItemGroup>
+        <PackageReference Include="SkyCD.SDK" Version="[$(SkyCdSdkVersion)]"/>
+        <PackageReference Include="CsvHelper" Version="34.0.0" />
+        <PackageReference Include="UTF.Unknown" Version="2.8.0"/>
+    </ItemGroup>
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <Company>SkyCD</Company>
+        <Authors>SkyCD</Authors>
+        <AssemblyTitle>DiskCatalogMaker</AssemblyTitle>
+    </PropertyGroup>
+    <PropertyGroup>
+        <Version>0.1.0</Version>
+        <PackageId>SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageId>
+        <Description>Import native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker. Original application https://diskcatalogmaker.com/</Description>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageLicenseFile>LICENSE</PackageLicenseFile>
+        <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker</RepositoryUrl>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
+    </ItemGroup>
+</Project>

@@ -13,15 +13,15 @@
         <AssemblyTitle>DiskCatalogMaker</AssemblyTitle>
     </PropertyGroup>
     <PropertyGroup>
-        <Version>0.1.1</Version>
+        <Version>0.1.2</Version>
         <PackageId>SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageId>
         <Description>Import native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageLicenseFile>LICENSE</PackageLicenseFile>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageProjectUrl>
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker</RepositoryUrl>
     </PropertyGroup>
     <ItemGroup>
-        <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
+        <None Include="../../README.md;../../LICENSE;../../NOTICE-SkyCD-BSD-2-Clause.txt" Pack="true" PackagePath="/" />
     </ItemGroup>
 </Project>

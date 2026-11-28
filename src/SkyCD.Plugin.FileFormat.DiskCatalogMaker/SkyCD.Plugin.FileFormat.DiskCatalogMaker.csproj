@@ -13,9 +13,9 @@
         <AssemblyTitle>DiskCatalogMaker</AssemblyTitle>
     </PropertyGroup>
     <PropertyGroup>
-        <Version>0.1.0</Version>
+        <Version>0.1.1</Version>
         <PackageId>SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageId>
-        <Description>Import native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker. Original application https://diskcatalogmaker.com/</Description>
+        <Description>Import native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageProjectUrl>

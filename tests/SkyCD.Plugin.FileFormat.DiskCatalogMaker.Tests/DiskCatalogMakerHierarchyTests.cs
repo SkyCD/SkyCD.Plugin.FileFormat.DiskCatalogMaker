@@ -16,6 +16,29 @@ public sealed class DiskCatalogMakerHierarchyTests
     private readonly DiskCatalogMakerPlugin plugin = new();
 
     [Fact]
+    public async Task ReadAsync_WithPipeDelimitedExport_DetectsAndImports()
+    {
+        const string text = "Name|Path|Size|Comments\r\n"
+            + "note.txt|Disk:Docs:note.txt|1024|\"First | line\r\nSecond line\"\r\n";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
+
+        Assert.True(plugin.CanHandleContent(stream));
+        var result = await plugin.ReadAsync(new FileFormatReadRequest
+        {
+            FormatId = "diskcatalogmaker-text",
+            Source = stream,
+            FileName = "report.txt"
+        });
+
+        Assert.True(result.Success, result.Error);
+        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        Assert.Equal('|', document.Summary.DetectedDelimiter);
+        var row = Assert.Single(document.Rows, entry => Equals(entry["name"], "note.txt"));
+        var properties = Assert.IsType<Dictionary<string, object?>>(row["properties"]);
+        Assert.Equal("First | line\nSecond line", properties["Comments"]);
+    }
+
+    [Fact]
     public async Task ReadAsync_MultipleDisksAndDuplicateFilenames_PreservedDistinctly()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-standard-en.txt");

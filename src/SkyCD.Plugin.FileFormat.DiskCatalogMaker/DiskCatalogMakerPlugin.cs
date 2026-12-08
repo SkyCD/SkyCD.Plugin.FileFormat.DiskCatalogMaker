@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -7,7 +8,7 @@ using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.Text.Encodings;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
-using SkyCD.Plugin.FileFormat.Csv.Parsing;
+using CsvHelper;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 
@@ -56,20 +57,13 @@ public sealed class DiskCatalogMakerPlugin : IFileFormatPluginCapability, IConte
                 return false;
             }
 
-            var text = encoding.Decode(data);
-            var headerLine = ReadFirstNonEmptyLine(text);
-            if (headerLine is null)
+            using var csv = OpenCsv(encoding.Decode(data));
+            if (!csv.Read())
             {
                 return false;
             }
 
-            var delimiter = CsvParser.DetectDelimiter(headerLine);
-            var headerFields = CsvParser.ParseLine(headerLine, delimiter);
-            if (headerFields.Count == 0)
-            {
-                return false;
-            }
-
+            var headerFields = ReadFields(csv);
             // Must NOT match SkyCD generic CSV
             if (GenericCsvHeaders.SequenceEqual(headerFields, StringComparer.OrdinalIgnoreCase))
             {
@@ -147,19 +141,22 @@ public sealed class DiskCatalogMakerPlugin : IFileFormatPluginCapability, IConte
 
             request.Progress?.Report(10);
 
-            var text = encoding.Decode(data);
+            using var csv = OpenCsv(encoding.Decode(data));
+            var rows = new List<List<string>>();
+            while (await csv.ReadAsync(cancellationToken))
+            {
+                rows.Add(ReadFields(csv));
+            }
 
-            using var reader = new StringReader(text);
-            var parseResult = await CsvParser.ReadCsvAsync(reader, null, cancellationToken);
             request.Progress?.Report(50);
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (parseResult.Rows.Count == 0)
+            if (rows.Count == 0)
             {
                 throw new DiskCatalogMakerCorruptHeaderException();
             }
 
-            var document = DiskCatalogMakerHierarchyBuilder.Build(parseResult.Rows, parseResult.Delimiter, encoding.DisplayName);
+            var document = DiskCatalogMakerHierarchyBuilder.Build(rows, csv.Separator, encoding.DisplayName);
             request.Progress?.Report(100);
 
             return new FileFormatReadResult
@@ -201,19 +198,22 @@ public sealed class DiskCatalogMakerPlugin : IFileFormatPluginCapability, IConte
         });
     }
 
-    private static string? ReadFirstNonEmptyLine(string text)
+    private static CsvReader OpenCsv(string text)
     {
-        using var reader = new StringReader(text);
-        while (reader.ReadLine() is { } line)
+        var normalizedText = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        return CsvReader.Create(new StringReader(normalizedText), new CsvReaderOptions
         {
-            if (!string.IsNullOrWhiteSpace(line))
-            {
-                return line;
-            }
-        }
-
-        return null;
+            DetectSeparatorHint = false,
+            HasHeader = false,
+            SkipEmptyLines = true,
+            MalformedData = CsvMalformedDataHandling.Recover,
+            AllowLineBreaksInQuotes = true,
+            ShouldSkipRecord = static row => row.FieldCount == 1 && string.IsNullOrWhiteSpace(row.GetString(0))
+        }, leaveOpen: false);
     }
+
+    private static List<string> ReadFields(CsvReader reader) =>
+        Enumerable.Range(0, reader.FieldCount).Select(reader.GetString).ToList();
 
     private static byte[] ReadAllBytes(Stream stream)
     {

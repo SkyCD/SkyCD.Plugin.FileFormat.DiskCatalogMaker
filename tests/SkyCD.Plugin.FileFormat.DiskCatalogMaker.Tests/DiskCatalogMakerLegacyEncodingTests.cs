@@ -1,3 +1,4 @@
+using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using System;
 using System.IO;
 using System.Linq;
@@ -7,6 +8,9 @@ using SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 using Xunit;
+
+using SkyCD.SDK.Capabilities.Catalog;
+using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
 
@@ -38,13 +42,11 @@ public sealed class DiskCatalogMakerLegacyEncodingTests
 
         Assert.True(plugin.CanHandleContent(stream));
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
+        var document = await ReadTextAsync(payload);
 
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
         Assert.Equal(expectedEncoding, document.Summary.DetectedEncoding);
-        Assert.Contains(document.Rows, row => Equals(row["name"], name));
-        Assert.DoesNotContain(document.Rows, row => row.Values.Any(value => value?.ToString()?.Contains('\uFFFD') == true));
+        Assert.Contains(document.Records, row => Equals(row.Name, name));
+        Assert.DoesNotContain(document.Records, row => row.Name.Contains('\uFFFD') || row.Properties.Values.Any(value => value?.ToString()?.Contains('\uFFFD') == true));
     }
 
     [Fact]
@@ -55,11 +57,10 @@ public sealed class DiskCatalogMakerLegacyEncodingTests
 
         Assert.False(plugin.CanHandleContent(stream));
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
+        var failure = await Assert.ThrowsAsync<DiskCatalogMakerUnsupportedEncodingException>(() => ReadTextAsync([]));
 
-        Assert.False(result.Success);
-        Assert.Contains("UTF-8", result.Error);
-        Assert.Contains("not decoded with a lossy fallback", result.Error);
+        Assert.Contains("UTF-8", failure.Message);
+        Assert.Contains("not decoded with a lossy fallback", failure.Message);
     }
 
     private static string BuildReport(string name, string comment) =>

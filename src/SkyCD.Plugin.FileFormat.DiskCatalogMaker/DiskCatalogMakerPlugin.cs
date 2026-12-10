@@ -1,23 +1,25 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.Text.Encodings;
-using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using CsvHelper;
+using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
+using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.Text.Encodings;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Threading;
+using System;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 
 /// <summary>
 /// File format capability plugin for importing DiskCatalogMaker text exports.
 /// </summary>
-public sealed class DiskCatalogMakerPlugin : IFileFormatPluginCapability, IContentAwareFileFormatCapability
+public sealed class DiskCatalogMakerPlugin : IFileReader, IContentAwareFileFormatCapability
 {
     private static readonly string[] GenericCsvHeaders = ["NodeId", "ParentId", "Kind", "Name", "SizeBytes"];
 
@@ -126,76 +128,49 @@ public sealed class DiskCatalogMakerPlugin : IFileFormatPluginCapability, IConte
         }
     }
 
-    public async Task<FileFormatReadResult> ReadAsync(
-        FileFormatReadRequest request,
-        CancellationToken cancellationToken = default)
+    public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default)
     {
+        var metadata = new Dictionary<string, object?>(StringComparer.Ordinal);
+        return new FileReadResult(ReadRecordsAsync(sourcePath, metadata, cancellationToken),
+            new ReadOnlyDictionary<string, object?>(metadata));
+    }
+
+    private async IAsyncEnumerable<CatalogRecord> ReadRecordsAsync(string sourcePath,
+        Dictionary<string, object?> metadata, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = await File.ReadAllBytesAsync(sourcePath, cancellationToken);
+        var encoding = LegacyEncodingDetector.Detect(data) ?? throw new DiskCatalogMakerUnsupportedEncodingException();
+
+        string text;
         try
         {
-            var data = await ReadAllBytesAsync(request.Source, cancellationToken);
-            var encoding = LegacyEncodingDetector.Detect(data);
-            if (encoding is null)
-            {
-                throw new DiskCatalogMakerUnsupportedEncodingException();
-            }
-
-            request.Progress?.Report(10);
-
-            using var csv = OpenCsv(encoding.Decode(data));
-            var rows = new List<List<string>>();
-            while (await csv.ReadAsync(cancellationToken))
-            {
-                rows.Add(ReadFields(csv));
-            }
-
-            request.Progress?.Report(50);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (rows.Count == 0)
-            {
-                throw new DiskCatalogMakerCorruptHeaderException();
-            }
-
-            var document = DiskCatalogMakerHierarchyBuilder.Build(rows, csv.Separator, encoding.DisplayName);
-            request.Progress?.Report(100);
-
-            return new FileFormatReadResult
-            {
-                Success = true,
-                Payload = document
-            };
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
+            text = encoding.Decode(data);
         }
         catch (DecoderFallbackException)
         {
-            return new FileFormatReadResult
-            {
-                Success = false,
-                Error = new DiskCatalogMakerUnsupportedEncodingException().Message
-            };
+            throw new DiskCatalogMakerUnsupportedEncodingException();
         }
-        catch (Exception exception)
-        {
-            return new FileFormatReadResult
-            {
-                Success = false,
-                Error = exception.Message
-            };
-        }
-    }
 
-    public Task<FileFormatWriteResult> WriteAsync(
-        FileFormatWriteRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(new FileFormatWriteResult
+        using var csv = OpenCsv(text);
+        var rows = new List<List<string>>();
+        while (await csv.ReadAsync(cancellationToken))
         {
-            Success = false,
-            Error = "DiskCatalogMaker text export is not supported. Format is read-only."
-        });
+            rows.Add(ReadFields(csv));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (rows.Count == 0)
+        {
+            throw new DiskCatalogMakerCorruptHeaderException();
+        }
+
+        var document = DiskCatalogMakerHierarchyBuilder.Build(rows, csv.Separator, encoding.DisplayName);
+
+        foreach (var item in DiskCatalogMakerImportItems.Create(document.Records, document.Summary, metadata, cancellationToken))
+        {
+            yield return item;
+        }
     }
 
     private static CsvReader OpenCsv(string text)
@@ -219,13 +194,6 @@ public sealed class DiskCatalogMakerPlugin : IFileFormatPluginCapability, IConte
     {
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return buffer.ToArray();
-    }
-
-    private static async Task<byte[]> ReadAllBytesAsync(Stream stream, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken);
         return buffer.ToArray();
     }
 }

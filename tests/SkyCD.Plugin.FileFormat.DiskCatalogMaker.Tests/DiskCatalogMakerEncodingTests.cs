@@ -1,3 +1,4 @@
+using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using System;
 using System.IO;
 using System.Linq;
@@ -7,6 +8,9 @@ using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
+
+using SkyCD.SDK.Capabilities.Catalog;
+using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
 
@@ -37,12 +41,10 @@ public sealed class DiskCatalogMakerEncodingTests
         var plugin = new DiskCatalogMakerPlugin();
         Assert.True(plugin.CanHandleContent(stream));
         Assert.Equal(1, stream.Position);
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
-        Assert.Contains(document.Rows, row => Equals(row["name"], "caf\u00e9.txt"));
-        Assert.Contains(document.Rows, row => Equals(row["name"], "\u00e9t\u00e9"));
-        Assert.DoesNotContain(document.Rows, row => row.Values.Any(value => value?.ToString()?.Contains('\uFFFD') == true));
+        var document = await ReadTextAsync(data);
+        Assert.Contains(document.Records, row => Equals(row.Name, "caf\u00e9.txt"));
+        Assert.Contains(document.Records, row => Equals(row.Name, "\u00e9t\u00e9"));
+        Assert.DoesNotContain(document.Records, row => row.Name.Contains('\uFFFD') || row.Properties.Values.Any(value => value?.ToString()?.Contains('\uFFFD') == true));
     }
 
     [Theory]
@@ -52,23 +54,22 @@ public sealed class DiskCatalogMakerEncodingTests
     [InlineData("diskcatalogmaker-hfs-paths.txt")]
     public async Task Fixtures_AreRecognizedAndImported(string name)
     {
-        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", name));
+        var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", name);
+        using var stream = File.OpenRead(fixturePath);
         var plugin = new DiskCatalogMakerPlugin();
         Assert.True(plugin.CanHandleContent(stream));
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        var document = await ReadTextAsync(fixturePath);
         Assert.Equal(0, document.Summary.SkippedRecordsCount);
         if (name == "diskcatalogmaker-standard-en.txt")
         {
-            var folder = Assert.Single(document.Rows, row => Equals(row["name"], "Photos"));
-            Assert.Equal("folder", folder["kind"]);
-            var file = Assert.Single(document.Rows, row => Equals(row["name"], "ski-trip.jpg"));
-            Assert.Equal(folder["nodeId"], document.Rows.Single(row => Equals(row["name"], "2026"))["parentId"]);
+            var folder = Assert.Single(document.Records, row => Equals(row.Name, "Photos"));
+            Assert.Equal(CatalogRecordKind.Folder, folder.Kind);
+            var file = Assert.Single(document.Records, row => Equals(row.Name, "ski-trip.jpg"));
+            Assert.Equal(folder.Id, document.Records.Single(row => Equals(row.Name, "2026")).ParentId);
             Assert.Equal(
-                document.Rows.Single(row => Equals(row["name"], "2026"))["nodeId"],
-                file["parentId"]);
-            var properties = Assert.IsType<System.Collections.Generic.Dictionary<string, object?>>(file["properties"]);
+                document.Records.Single(row => Equals(row.Name, "2026")).Id,
+                file.ParentId);
+            var properties = file.Properties;
             Assert.Contains("/Volumes/Archive Disk 1/Photos/2026/ski-trip.jpg", properties["DiskCatalogMakerPath"]?.ToString());
         }
     }
@@ -85,8 +86,7 @@ public sealed class DiskCatalogMakerEncodingTests
         using var stream = new MemoryStream(data);
         var plugin = new DiskCatalogMakerPlugin();
         Assert.False(plugin.CanHandleContent(stream));
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
-        Assert.False(result.Success);
+        await Assert.ThrowsAsync<DiskCatalogMakerUnsupportedEncodingException>(() => ReadTextAsync(data));
     }
 
     /// <summary>
@@ -101,8 +101,7 @@ public sealed class DiskCatalogMakerEncodingTests
         using var stream = new MemoryStream(data);
         var plugin = new DiskCatalogMakerPlugin();
         Assert.False(plugin.CanHandleContent(stream));
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
-        Assert.False(result.Success);
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => ReadTextAsync(data));
     }
 
     /// <summary>
@@ -118,27 +117,21 @@ public sealed class DiskCatalogMakerEncodingTests
         using var stream = new MemoryStream(data);
         var plugin = new DiskCatalogMakerPlugin();
         Assert.False(plugin.CanHandleContent(stream));
-        var result = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        var document = await ReadTextAsync(data);
         Assert.Equal("ibm850", document.Summary.DetectedEncoding);
-        Assert.Equal(3, document.Rows.Count);
-        Assert.Contains(document.Rows, row => Equals(row["name"], "caf?.txt"));
-        Assert.DoesNotContain(document.Rows, row => row.Values.Any(value => value?.ToString()?.Contains('\uFFFD') == true));
+        Assert.Equal(3, document.Records.Count);
+        Assert.Contains(document.Records, row => Equals(row.Name, "caf?.txt"));
+        Assert.DoesNotContain(document.Records, row => row.Name.Contains('\uFFFD') || row.Properties.Values.Any(value => value?.ToString()?.Contains('\uFFFD') == true));
     }
 
     [Fact]
     public async Task EmptyInput_ReportsActionableEncodingError()
     {
-        var plugin = new DiskCatalogMakerPlugin();
-        using var stream = new MemoryStream();
 
-        var result = await plugin.ReadAsync(
-            new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
+        var failure = await Assert.ThrowsAsync<DiskCatalogMakerUnsupportedEncodingException>(() => ReadTextAsync([]));
 
-        Assert.False(result.Success);
-        Assert.Contains("UTF-8", result.Error);
-        Assert.Contains("not decoded with a lossy fallback", result.Error);
+        Assert.Contains("UTF-8", failure.Message);
+        Assert.Contains("not decoded with a lossy fallback", failure.Message);
     }
 
     [Theory]
@@ -149,17 +142,14 @@ public sealed class DiskCatalogMakerEncodingTests
         string expectedComment)
     {
         var report = $"Name\tPath\tSize\tKind\tComments\r\nfile.txt\t/Volumes/Archive/file.txt\t100\tPlain text\t{expectedComment}\r\n";
-        using var stream = new MemoryStream(LegacyEncodingSamples.Encode(encodingName, includeByteOrderMark, report));
+        var data = LegacyEncodingSamples.Encode(encodingName, includeByteOrderMark, report);
+        using var stream = new MemoryStream(data);
         var plugin = new DiskCatalogMakerPlugin();
 
         Assert.True(plugin.CanHandleContent(stream));
-        var result = await plugin.ReadAsync(
-            new FileFormatReadRequest { FormatId = "diskcatalogmaker-text", Source = stream });
-
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
-        var file = Assert.Single(document.Rows, row => Equals(row["name"], "file.txt"));
-        var properties = Assert.IsType<System.Collections.Generic.Dictionary<string, object?>>(file["properties"]);
+        var document = await ReadTextAsync(data);
+        var file = Assert.Single(document.Records, row => Equals(row.Name, "file.txt"));
+        var properties = file.Properties;
         Assert.Equal(expectedComment, properties["Comments"]);
     }
 }

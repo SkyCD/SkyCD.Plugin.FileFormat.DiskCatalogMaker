@@ -9,6 +9,8 @@ using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Parsing;
 
+using SkyCD.SDK.Capabilities.Catalog;
+
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
 
 public sealed class DiskCatalogMakerV5ThumbnailTests
@@ -133,13 +135,13 @@ public sealed class DiskCatalogMakerV5ThumbnailTests
             packageRoot);
     }
 
-    private static Dictionary<string, object?> Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
+    private static CatalogRecord Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
     {
-        return Assert.Single(document.Rows, row => (string?)row["nodeId"] == nodeId);
+        return Assert.Single(document.Records, row => row.Id == nodeId);
     }
 
-    private static Dictionary<string, object?> Properties(Dictionary<string, object?> row)
+    private static IReadOnlyDictionary<string, object?> Properties(CatalogRecord row)
     {
-        return Assert.IsType<Dictionary<string, object?>>(row["properties"]);
+        return row.Properties;
     }
 }

@@ -83,15 +83,13 @@ internal sealed class DiskCatalogMakerV5BinaryReader(byte[] buffer, string sourc
     {
         if (offset < 0 || count < 0)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"{context} requested a negative offset or length (offset {offset}, length {count}) in '{sourceDescription}'.");
+            throw new DiskCatalogMakerV5NegativeReadRangeException(context, offset, count, sourceDescription);
         }
 
         var end = (long)offset + count;
         if (end > Length)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"{context} at offset {offset} requests {count} byte(s), but '{sourceDescription}' is only {Length} byte(s) long.");
+            throw new DiskCatalogMakerV5ReadPastEndException(context, offset, count, sourceDescription, Length);
         }
     }
 }

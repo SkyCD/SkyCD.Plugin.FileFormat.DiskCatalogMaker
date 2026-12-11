@@ -27,8 +27,7 @@ public static class DiskCatalogMakerV5Parser
         var source = string.IsNullOrWhiteSpace(sourceDescription) ? "catalog" : sourceDescription;
         if (payload.Length < DiskCatalogMakerV5Format.HeaderSize)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"the payload is {payload.Length} byte(s), shorter than the {DiskCatalogMakerV5Format.HeaderSize}-byte v5 header ({source}).");
+            throw new DiskCatalogMakerV5TruncatedHeaderException(payload.Length, DiskCatalogMakerV5Format.HeaderSize, source);
         }
 
         var reader = new DiskCatalogMakerV5BinaryReader(payload, source);
@@ -46,15 +45,13 @@ public static class DiskCatalogMakerV5Parser
         var magic = reader.ReadSpan(DiskCatalogMakerV5Format.Magic.Length, "catalog magic");
         if (!magic.SequenceEqual(DiskCatalogMakerV5Format.Magic))
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"invalid magic at offset 0 in '{source}'; expected 'DCM5'.");
+            throw new DiskCatalogMakerV5InvalidMagicException(source);
         }
 
         var headerSize = reader.ReadUInt16("header size");
         if (headerSize != DiskCatalogMakerV5Format.HeaderSize)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"unsupported header size {headerSize} at offset 4 in '{source}'; expected {DiskCatalogMakerV5Format.HeaderSize}.");
+            throw new DiskCatalogMakerV5UnsupportedHeaderSizeException(headerSize, source, DiskCatalogMakerV5Format.HeaderSize);
         }
 
         var majorVersion = reader.ReadUInt16("major version");
@@ -67,8 +64,7 @@ public static class DiskCatalogMakerV5Parser
         var endianMarker = reader.ReadUInt16("byte-order marker");
         if (endianMarker != DiskCatalogMakerV5Format.LittleEndianMarker)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"unsupported byte-order marker 0x{endianMarker:X4} at offset 10 in '{source}'; only little-endian v5 catalogs are supported.");
+            throw new DiskCatalogMakerV5UnsupportedByteOrderException(endianMarker, source);
         }
 
         var revision = reader.ReadUInt32("catalog revision");
@@ -87,16 +83,14 @@ public static class DiskCatalogMakerV5Parser
         var directoryOffset = ReadNonNegativeInt(directoryOffsetRaw, "table directory offset", source);
         if (tableCountRaw > DiskCatalogMakerV5Format.MaximumTableCount)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"table count {tableCountRaw} exceeds the supported maximum of {DiskCatalogMakerV5Format.MaximumTableCount} ({source}).");
+            throw new DiskCatalogMakerV5TableCountLimitException(tableCountRaw, DiskCatalogMakerV5Format.MaximumTableCount, source);
         }
 
         var tableCount = (int)tableCountRaw;
         var directoryLength = tableCount * DiskCatalogMakerV5Format.DirectoryEntrySize;
         if (directoryOffset < DiskCatalogMakerV5Format.HeaderSize)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"table directory offset {directoryOffset} points inside the catalog header ({source}).");
+            throw new DiskCatalogMakerV5DirectoryOverlapsHeaderException(directoryOffset, source);
         }
 
         reader.EnsureAt(directoryOffset, directoryLength, "table directory");
@@ -114,20 +108,17 @@ public static class DiskCatalogMakerV5Parser
 
             if (!identifiers.Add(tableId))
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table identifier 0x{tableId:X} appears more than once in the table directory ({source}).");
+                throw new DiskCatalogMakerV5DuplicateTableIdException(tableId, source);
             }
 
             if (length < DiskCatalogMakerV5Format.TableHeaderSize)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table 0x{tableId:X} declares a length of {length} byte(s), shorter than its {DiskCatalogMakerV5Format.TableHeaderSize}-byte header ({source}).");
+                throw new DiskCatalogMakerV5TableShorterThanHeaderException(tableId, length, DiskCatalogMakerV5Format.TableHeaderSize, source);
             }
 
             if (recordCount > DiskCatalogMakerV5Format.MaximumRecordCount)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table 0x{tableId:X} declares {recordCount} records, exceeding the supported maximum of {DiskCatalogMakerV5Format.MaximumRecordCount} ({source}).");
+                throw new DiskCatalogMakerV5TableRecordCountLimitException(tableId, recordCount, DiskCatalogMakerV5Format.MaximumRecordCount, source);
             }
 
             reader.EnsureAt(offset, length, $"table 0x{tableId:X}");
@@ -157,8 +148,7 @@ public static class DiskCatalogMakerV5Parser
             var current = ranges[index];
             if (current.Start < previous.End)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"{previous.Label} and {current.Label} overlap; table ranges must not overlap.");
+                throw new DiskCatalogMakerV5OverlappingTablesException(previous.Label, current.Label);
             }
         }
     }
@@ -187,21 +177,18 @@ public static class DiskCatalogMakerV5Parser
 
             if (headerTableId != entry.TableId)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table header identifier 0x{headerTableId:X} does not match directory identifier 0x{entry.TableId:X} at offset {entry.Offset}.");
+                throw new DiskCatalogMakerV5TableIdMismatchException(headerTableId, entry.TableId, entry.Offset);
             }
 
             if (headerRecordCount != entry.RecordCount)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table 0x{entry.TableId:X} header record count {headerRecordCount} does not match directory count {entry.RecordCount} at offset {entry.Offset}.");
+                throw new DiskCatalogMakerV5TableRecordCountMismatchException(entry.TableId, headerRecordCount, entry.RecordCount, entry.Offset);
             }
 
             var expectedPayloadLength = (uint)(entry.Length - DiskCatalogMakerV5Format.TableHeaderSize);
             if (payloadLength != expectedPayloadLength)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table 0x{entry.TableId:X} declares payload length {payloadLength} but its directory entry implies {expectedPayloadLength} (offset {entry.Offset}, header value {headerValue}).");
+                throw new DiskCatalogMakerV5TablePayloadLengthMismatchException(entry.TableId, payloadLength, expectedPayloadLength, entry.Offset, headerValue);
             }
 
             var payloadStart = entry.Offset + DiskCatalogMakerV5Format.TableHeaderSize;
@@ -209,8 +196,7 @@ public static class DiskCatalogMakerV5Parser
             var isKnown = IsKnownTable(entry.TableId);
             if (isKnown && headerValue != DiskCatalogMakerV5Format.KnownTableHeaderValue)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"table 0x{entry.TableId:X} has unsupported header value {headerValue} (offset {entry.Offset}, size {entry.Length}).");
+                throw new DiskCatalogMakerV5UnsupportedTableHeaderException(entry.TableId, headerValue, entry.Offset, entry.Length);
             }
 
             switch (entry.TableId)
@@ -275,8 +261,7 @@ public static class DiskCatalogMakerV5Parser
 
             if (!identifiers.Add(volumeId))
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"volume identifier {volumeId} appears more than once in table 0x{entry.TableId:X}.");
+                throw new DiskCatalogMakerV5DuplicateVolumeIdException(volumeId, entry.TableId);
             }
 
             volumes.Add(new VolumeRecord(
@@ -326,8 +311,7 @@ public static class DiskCatalogMakerV5Parser
 
             if (!identifiers.Add((volumeId, itemId)))
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"item identifier {itemId} in volume {volumeId} appears more than once in table 0x{entry.TableId:X}.");
+                throw new DiskCatalogMakerV5DuplicateItemIdException(itemId, volumeId, entry.TableId);
             }
 
             items.Add(new ItemRecord(
@@ -373,16 +357,14 @@ public static class DiskCatalogMakerV5Parser
 
             if (byteLengthRaw > int.MaxValue)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"string record {index} in table 0x{entry.TableId:X} declares an unsupported byte length of {byteLengthRaw}.");
+                throw new DiskCatalogMakerV5UnsupportedStringLengthException(index, entry.TableId, byteLengthRaw);
             }
 
             var byteLength = (int)byteLengthRaw;
             EnsureTableBytes(reader.Position, payloadEnd, byteLength, entry.TableId, $"string record {index} payload");
             if (byteLength > DiskCatalogMakerV5Format.MaximumStringBytes)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"string record {index} in table 0x{entry.TableId:X} is {byteLength} byte(s), exceeding the supported maximum of {DiskCatalogMakerV5Format.MaximumStringBytes}.");
+                throw new DiskCatalogMakerV5StringLengthLimitException(index, entry.TableId, byteLength, DiskCatalogMakerV5Format.MaximumStringBytes);
             }
 
             var bytes = reader.ReadSpan(byteLength, $"string record {index} payload");
@@ -416,8 +398,7 @@ public static class DiskCatalogMakerV5Parser
         {
             if ((long)reader.Position + DiskCatalogMakerV5Format.VolumeAliasRecordSize > payloadEnd)
             {
-                throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"alias record {index} in table 0x{entry.TableId:X} does not fit within the table.");
+                throw new DiskCatalogMakerV5TruncatedAliasRecordException(index, entry.TableId);
             }
 
             var aliasId = reader.ReadUInt32($"alias record {index} identifier");
@@ -717,16 +698,14 @@ public static class DiskCatalogMakerV5Parser
             {
                 DiskCatalogMakerV5Format.Utf8Encoding => StrictUtf8.GetString(bytes),
                 DiskCatalogMakerV5Format.Utf16LittleEndianEncoding => DecodeUtf16(bytes, stringId, tableId),
-                _ => throw new DiskCatalogMakerV5CorruptCatalogException(
-                    $"string {stringId} in table 0x{tableId:X} uses unsupported encoding tag {encoding}.")
+                _ => throw new DiskCatalogMakerV5UnsupportedStringEncodingException(stringId, tableId, encoding)
             };
 
             return decoded.TrimEnd('\0');
         }
         catch (DecoderFallbackException exception)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"string {stringId} in table 0x{tableId:X} is not valid {DescribeEncoding(encoding)}: {exception.Message}");
+            throw new DiskCatalogMakerV5InvalidStringEncodingException(stringId, tableId, DescribeEncoding(encoding), exception.Message);
         }
     }
 
@@ -734,8 +713,7 @@ public static class DiskCatalogMakerV5Parser
     {
         if ((bytes.Length & 1) != 0)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"string {stringId} in table 0x{tableId:X} has an odd byte length {bytes.Length} for UTF-16.");
+            throw new DiskCatalogMakerV5InvalidUtf16LengthException(stringId, tableId, bytes.Length);
         }
 
         return StrictUtf16LittleEndian.GetString(bytes);
@@ -794,8 +772,7 @@ public static class DiskCatalogMakerV5Parser
         var actual = payloadEnd - payloadStart;
         if (expected != actual)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"table 0x{entry.TableId:X} declares {entry.RecordCount} record(s) of {recordSize} byte(s) ({expected} bytes) but its payload is {actual} byte(s).");
+            throw new DiskCatalogMakerV5RecordPayloadSizeMismatchException(entry.TableId, entry.RecordCount, recordSize, expected, actual);
         }
     }
 
@@ -803,8 +780,7 @@ public static class DiskCatalogMakerV5Parser
     {
         if (requested < 0 || (long)position + requested > payloadEnd)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"{context} at offset {position} requests {requested} byte(s) but table 0x{tableId:X} ends at offset {payloadEnd}.");
+            throw new DiskCatalogMakerV5ReadPastTableEndException(context, position, requested, tableId, payloadEnd);
         }
     }
 
@@ -812,8 +788,7 @@ public static class DiskCatalogMakerV5Parser
     {
         if (position != payloadEnd)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException(
-                $"{tableName} 0x{tableId:X} contains {payloadEnd - position} trailing byte(s) after its declared records.");
+            throw new DiskCatalogMakerV5TrailingTableDataException(tableName, tableId, payloadEnd - position);
         }
     }
 
@@ -829,7 +804,7 @@ public static class DiskCatalogMakerV5Parser
     {
         if (value > int.MaxValue)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException($"{context} {value} exceeds the supported range ({source}).");
+            throw new DiskCatalogMakerV5NumericRangeException(context, value, source);
         }
 
         return (int)value;

@@ -227,7 +227,7 @@ public sealed class DiskCatalogMakerV5Plugin :
     {
         if (stream is null)
         {
-            throw new DiskCatalogMakerV5CorruptCatalogException("no catalog source was supplied.");
+            throw new DiskCatalogMakerV5MissingSourceException();
         }
 
         if (stream.CanSeek && stream.Length > DiskCatalogMakerV5Format.MaximumCatalogBytes)

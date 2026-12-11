@@ -38,7 +38,7 @@ public sealed class DiskCatalogMakerEncodingTests
         var data = encoding.GetPreamble().Concat(encoding.GetBytes(Report)).ToArray();
         using var stream = new MemoryStream(new byte[] { 42 }.Concat(data).ToArray());
         stream.Position = 1;
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
         Assert.True(plugin.CanHandleContent(stream));
         Assert.Equal(1, stream.Position);
         var document = await ReadTextAsync(data);
@@ -56,7 +56,7 @@ public sealed class DiskCatalogMakerEncodingTests
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", name);
         using var stream = File.OpenRead(fixturePath);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
         Assert.True(plugin.CanHandleContent(stream));
         var document = await ReadTextAsync(fixturePath);
         Assert.Equal(0, document.Summary.SkippedRecordsCount);
@@ -84,7 +84,7 @@ public sealed class DiskCatalogMakerEncodingTests
     {
         var data = suffix.Concat(Encoding.ASCII.GetBytes(Report)).ToArray();
         using var stream = new MemoryStream(data);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
         Assert.False(plugin.CanHandleContent(stream));
         await Assert.ThrowsAsync<DiskCatalogMakerUnsupportedEncodingException>(() => ReadTextAsync(data));
     }
@@ -99,7 +99,7 @@ public sealed class DiskCatalogMakerEncodingTests
     {
         var data = suffix.Concat(Encoding.ASCII.GetBytes(Report)).ToArray();
         using var stream = new MemoryStream(data);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
         Assert.False(plugin.CanHandleContent(stream));
         await Assert.ThrowsAnyAsync<InvalidOperationException>(() => ReadTextAsync(data));
     }
@@ -115,7 +115,7 @@ public sealed class DiskCatalogMakerEncodingTests
     {
         var data = new byte[] { 0x81, 0xFF }.Concat(Encoding.ASCII.GetBytes(Report)).ToArray();
         using var stream = new MemoryStream(data);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
         Assert.False(plugin.CanHandleContent(stream));
         var document = await ReadTextAsync(data);
         Assert.Equal("ibm850", document.Summary.DetectedEncoding);
@@ -144,7 +144,7 @@ public sealed class DiskCatalogMakerEncodingTests
         var report = $"Name\tPath\tSize\tKind\tComments\r\nfile.txt\t/Volumes/Archive/file.txt\t100\tPlain text\t{expectedComment}\r\n";
         var data = LegacyEncodingSamples.Encode(encodingName, includeByteOrderMark, report);
         using var stream = new MemoryStream(data);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
 
         Assert.True(plugin.CanHandleContent(stream));
         var document = await ReadTextAsync(data);

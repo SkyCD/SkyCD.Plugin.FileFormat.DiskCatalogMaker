@@ -91,7 +91,7 @@ public sealed class DiskCatalogMakerV5PluginTests
         var root = workspace.Root;
         workspace.CreateFile("Catalog.dcm", [1, 2, 3, 4]);
 
-        var failure = await Assert.ThrowsAsync<DiskCatalogMakerV5CorruptCatalogException>(() => ReadV5Async(root));
+        var failure = await Assert.ThrowsAsync<DiskCatalogMakerV5TruncatedHeaderException>(() => ReadV5Async(root));
 
         Assert.Contains("shorter than", failure.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -101,7 +101,7 @@ public sealed class DiskCatalogMakerV5PluginTests
     {
         using var workspace = new TestWorkspace();
         workspace.CreateFile("catalog.dcmf", []);
-        var failure = await Assert.ThrowsAsync<DiskCatalogMakerV5CorruptCatalogException>(() => ReadV5Async(workspace.GetPath("catalog.dcmf")));
+        var failure = await Assert.ThrowsAsync<DiskCatalogMakerV5TruncatedHeaderException>(() => ReadV5Async(workspace.GetPath("catalog.dcmf")));
 
         Assert.Contains("shorter than", failure.Message, StringComparison.OrdinalIgnoreCase);
     }

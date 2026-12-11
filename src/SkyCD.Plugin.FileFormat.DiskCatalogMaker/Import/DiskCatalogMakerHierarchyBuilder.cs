@@ -136,7 +136,7 @@ public static class DiskCatalogMakerHierarchyBuilder
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new InvalidOperationException("Row does not specify a Path.");
+            throw new DiskCatalogMakerMissingRowPathException();
         }
 
         var trimmedPath = path.Trim();
@@ -148,7 +148,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         var segments = SplitMacPath(trimmedPath);
         if (segments.Count == 0)
         {
-            throw new InvalidOperationException("Row Path contains no usable segments.");
+            throw new DiskCatalogMakerEmptyRowPathException();
         }
 
         string mediaName;

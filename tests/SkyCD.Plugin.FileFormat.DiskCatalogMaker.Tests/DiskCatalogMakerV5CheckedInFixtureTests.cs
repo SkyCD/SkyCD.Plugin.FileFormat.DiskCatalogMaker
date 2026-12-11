@@ -177,7 +177,7 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
     {
         var payload = File.ReadAllBytes(FixturePath(fileName));
 
-        var exception = Assert.Throws<DiskCatalogMakerV5CorruptCatalogException>(
+        var exception = Assert.ThrowsAny<DiskCatalogMakerV5CorruptCatalogException>(
             () => DiskCatalogMakerV5Parser.Parse(payload, fileName));
         Assert.Contains(expectedFragment, exception.Message, StringComparison.OrdinalIgnoreCase);
     }

@@ -340,7 +340,7 @@ public sealed class DiskCatalogMakerV5CorruptionTests
 
     private static void AssertCorrupt(byte[] payload, string expectedFragment)
     {
-        var exception = Assert.Throws<DiskCatalogMakerV5CorruptCatalogException>(
+        var exception = Assert.ThrowsAny<DiskCatalogMakerV5CorruptCatalogException>(
             () => DiskCatalogMakerV5Parser.Parse(payload, "fixture"));
         Assert.Contains(expectedFragment, exception.Message, StringComparison.OrdinalIgnoreCase);
     }

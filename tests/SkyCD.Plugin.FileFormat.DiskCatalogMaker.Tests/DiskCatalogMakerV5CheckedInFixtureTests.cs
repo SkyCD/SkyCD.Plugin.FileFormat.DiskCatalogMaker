@@ -11,6 +11,9 @@ using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Parsing;
 
+using SkyCD.SDK.Capabilities.Catalog;
+using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
+
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
 
 /// <summary>
@@ -59,27 +62,27 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
         Assert.Equal(5, catalog.Items.Count);
 
         var document = DiskCatalogMakerV5HierarchyBuilder.Build(catalog);
-        Assert.Equal(6, document.Count);
-        Assert.Equal("media:1", Find(document, "item:1:10")["parentId"]);
-        Assert.Equal("item:1:10", Find(document, "item:1:11")["parentId"]);
-        Assert.Equal("item:1:11", Find(document, "item:1:12")["parentId"]);
-        Assert.Equal("item:1:11", Find(document, "item:1:13")["parentId"]);
-        Assert.Equal("item:1:10", Find(document, "item:1:14")["parentId"]);
+        Assert.Equal(6, document.Records.Count);
+        Assert.Equal("media:1", Find(document, "item:1:10").ParentId);
+        Assert.Equal("item:1:10", Find(document, "item:1:11").ParentId);
+        Assert.Equal("item:1:11", Find(document, "item:1:12").ParentId);
+        Assert.Equal("item:1:11", Find(document, "item:1:13").ParentId);
+        Assert.Equal("item:1:10", Find(document, "item:1:14").ParentId);
 
         var zeroByte = Find(document, "item:1:12");
-        Assert.Equal("0", zeroByte["sizeBytes"]);
+        Assert.Equal(0L, zeroByte.Size);
         Assert.Equal("TEXT", Properties(zeroByte)["TypeCode"]);
         Assert.Equal("Empty placeholder", Properties(zeroByte)["Comments"]);
         Assert.Equal("0644", Properties(zeroByte)["PosixMode"]);
 
         var large = Find(document, "item:1:13");
-        Assert.Equal("5000000000000", large["sizeBytes"]);
+        Assert.Equal(5000000000000L, large.Size);
         Assert.Equal("Large archive", Properties(large)["Comments"]);
         Assert.Equal("Red", Properties(Find(document, "item:1:12"))["LabelName"]);
         Assert.Equal("Purple", Properties(large)["LabelName"]);
 
         var documentFile = Find(document, "item:1:14");
-        Assert.Equal("résumé.pdf", documentFile["name"]);
+        Assert.Equal("résumé.pdf", documentFile.Name);
         Assert.Equal("PDF ", Properties(documentFile)["TypeCode"]);
         Assert.Equal("prvw", Properties(documentFile)["Creator"]);
         Assert.Equal("Archive Disk/ドキュメント/résumé.pdf", Properties(documentFile)["CatalogPath"]);
@@ -91,19 +94,19 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
         var document = DiskCatalogMakerV5HierarchyBuilder.Build(
             DiskCatalogMakerV5Parser.Parse(File.ReadAllBytes(FixturePath("multiple-volumes.dcmf"))));
 
-        Assert.Equal(8, document.Count);
-        Assert.Equal("Archive Disk", Find(document, "media:1")["name"]);
-        Assert.Equal("Backup 2026", Find(document, "media:2")["name"]);
+        Assert.Equal(8, document.Records.Count);
+        Assert.Equal("Archive Disk", Find(document, "media:1").Name);
+        Assert.Equal("Backup 2026", Find(document, "media:2").Name);
 
-        var readmes = document.Rows
-            .Where(row => (string?)row["name"] == "readme.txt")
+        var readmes = document.Records
+            .Where(row => (string?)row.Name == "readme.txt")
             .ToList();
         Assert.Equal(2, readmes.Count);
-        Assert.Equal(2, readmes.Select(row => row["parentId"]).Distinct().Count());
+        Assert.Equal(2, readmes.Select(row => row.ParentId).Distinct().Count());
         Assert.Equal("Archive Disk/Documents/readme.txt", Properties(readmes.Single(
-            row => (string?)row["parentId"] == "item:1:10"))["CatalogPath"]);
+            row => (string?)row.ParentId == "item:1:10"))["CatalogPath"]);
         Assert.Equal("Backup 2026/Photos/readme.txt", Properties(readmes.Single(
-            row => (string?)row["parentId"] == "item:2:10"))["CatalogPath"]);
+            row => (string?)row.ParentId == "item:2:10"))["CatalogPath"]);
     }
 
     [Fact]
@@ -127,7 +130,7 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
     }
 
     [Fact]
-    public void UnknownTableFixture_PreservesOpaqueBytesWithWarning()
+    public async Task UnknownTableFixture_PreservesOpaqueBytesWithWarning()
     {
         var catalog = DiskCatalogMakerV5Parser.Parse(File.ReadAllBytes(FixturePath("unknown-table.dcmf")));
 
@@ -138,24 +141,18 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
         Assert.Contains(catalog.Warnings,
             warning => warning.Contains("unknown table 0x100", StringComparison.Ordinal));
         Assert.Single(catalog.Items);
+        var imported = await ReadV5Async(FixturePath("unknown-table.dcmf"));
+        Assert.Equal(unknown.Payload, Assert.Single(imported.Summary.UnknownTables).Payload);
     }
 
     [Fact]
     public async Task PackageWithThumbnailsFixture_ImportsAndResolvesObject()
     {
         var package = FixturePath("package-with-thumbnails");
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = plugin.SupportedFormat.FormatId,
-            Source = Stream.Null,
-            FileName = package,
-            SourcePath = package
-        });
+        var document = await ReadV5Async(package);
 
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerV5ReportDocument>(result.Payload);
         Assert.Equal(package, document.Summary.PackageRoot);
-        Assert.Equal("写真アーカイブ", Assert.Single(document.Rows, row => row["parentId"] is null)["name"]);
+        Assert.Equal("写真アーカイブ", Assert.Single(document.Records, row => row.ParentId is null).Name);
         var file = Find(document, "item:1:3");
         Assert.Equal("Thumbnails/0a/0b/0c/0d.png", Properties(file)["Thumbnail"]);
         Assert.Equal("true", Properties(file)["ThumbnailResolved"]);
@@ -165,15 +162,8 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
     public async Task PackageWithoutThumbnailsFixture_ImportsAndToleratesMissingObjects()
     {
         var package = FixturePath("package-without-thumbnails");
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = plugin.SupportedFormat.FormatId,
-            Source = Stream.Null,
-            SourcePath = package
-        });
+        var document = await ReadV5Async(package);
 
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerV5ReportDocument>(result.Payload);
         Assert.Equal("false", Properties(Find(document, "item:1:3"))["ThumbnailResolved"]);
     }
 
@@ -211,13 +201,13 @@ public sealed class DiskCatalogMakerV5CheckedInFixtureTests
             relativePath);
     }
 
-    private static Dictionary<string, object?> Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
+    private static CatalogRecord Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
     {
-        return Assert.Single(document.Rows, row => (string?)row["nodeId"] == nodeId);
+        return Assert.Single(document.Records, row => row.Id == nodeId);
     }
 
-    private static Dictionary<string, object?> Properties(Dictionary<string, object?> row)
+    private static IReadOnlyDictionary<string, object?> Properties(CatalogRecord row)
     {
-        return Assert.IsType<Dictionary<string, object?>>(row["properties"]);
+        return row.Properties;
     }
 }

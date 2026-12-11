@@ -1,3 +1,5 @@
+using SkyCD.TestSupport;
+using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,6 +10,9 @@ using SkyCD.SDK.Capabilities.FileFormats;
 using Xunit;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
+
+using SkyCD.SDK.Capabilities.Catalog;
+using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
 
@@ -20,21 +25,15 @@ public sealed class DiskCatalogMakerHierarchyTests
     {
         const string text = "Name|Path|Size|Comments\r\n"
             + "note.txt|Disk:Docs:note.txt|1024|\"First | line\r\nSecond line\"\r\n";
-        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        using var stream = new MemoryStream(bytes);
 
         Assert.True(plugin.CanHandleContent(stream));
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "report.txt"
-        });
+        var document = await ReadTextAsync(bytes);
 
-        Assert.True(result.Success, result.Error);
-        var document = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
         Assert.Equal('|', document.Summary.DetectedDelimiter);
-        var row = Assert.Single(document.Rows, entry => Equals(entry["name"], "note.txt"));
-        var properties = Assert.IsType<Dictionary<string, object?>>(row["properties"]);
+        var row = Assert.Single(document.Records, entry => Equals(entry.Name, "note.txt"));
+        var properties = row.Properties;
         Assert.Equal("First | line\nSecond line", properties["Comments"]);
     }
 
@@ -42,23 +41,14 @@ public sealed class DiskCatalogMakerHierarchyTests
     public async Task ReadAsync_MultipleDisksAndDuplicateFilenames_PreservedDistinctly()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-standard-en.txt");
-        await using var stream = File.OpenRead(fixturePath);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-standard-en.txt"
-        });
-
-        Assert.True(result.Success, result.Error);
-        var doc = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        var doc = await ReadTextAsync(fixturePath);
 
         // Verify media roots
-        var mediaNodes = doc.Rows.Where(r => string.Equals(r["kind"]?.ToString(), "media", StringComparison.OrdinalIgnoreCase)).ToList();
+        var mediaNodes = doc.Records.Where(r => r.Kind == CatalogRecordKind.Media).ToList();
         Assert.Equal(2, mediaNodes.Count);
-        Assert.Contains(mediaNodes, m => string.Equals(m["name"]?.ToString(), "Archive Disk 1", StringComparison.Ordinal));
-        Assert.Contains(mediaNodes, m => string.Equals(m["name"]?.ToString(), "Backup 2026", StringComparison.Ordinal));
+        Assert.Contains(mediaNodes, m => string.Equals(m.Name, "Archive Disk 1", StringComparison.Ordinal));
+        Assert.Contains(mediaNodes, m => string.Equals(m.Name, "Backup 2026", StringComparison.Ordinal));
 
         // Fully explicit folder rows: nothing synthesized, nothing skipped
         Assert.False(doc.Summary.IsPartialReport);
@@ -67,32 +57,32 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Equal(0, doc.Summary.SkippedRecordsCount);
 
         // Verify duplicate filenames in distinct media
-        var readmeNodes = doc.Rows.Where(r => string.Equals(r["name"]?.ToString(), "readme.txt", StringComparison.Ordinal)).ToList();
+        var readmeNodes = doc.Records.Where(r => string.Equals(r.Name, "readme.txt", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, readmeNodes.Count);
 
         // Every node must have a unique stable Id
-        var ids = doc.Rows.Select(r => r["nodeId"]?.ToString()).ToList();
+        var ids = doc.Records.Select(r => r.Id).ToList();
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
 
         // Verify each duplicate readme has a distinct parent
-        var parentIds = readmeNodes.Select(r => r["parentId"]?.ToString()).Distinct().ToList();
+        var parentIds = readmeNodes.Select(r => r.ParentId?.ToString()).Distinct().ToList();
         Assert.Equal(2, parentIds.Count);
 
         // Delimiter-containing names survive the round trip
-        Assert.Contains(doc.Rows, r => string.Equals(r["name"]?.ToString(), "vacation, beach.jpg", StringComparison.Ordinal));
-        Assert.Contains(doc.Rows, r => string.Equals(r["name"]?.ToString(), "notes\t2026.txt", StringComparison.Ordinal));
+        Assert.Contains(doc.Records, r => string.Equals(r.Name, "vacation, beach.jpg", StringComparison.Ordinal));
+        Assert.Contains(doc.Records, r => string.Equals(r.Name, "notes\t2026.txt", StringComparison.Ordinal));
 
         // Verify nested folder parenting
-        var selects = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "2026", StringComparison.Ordinal));
-        var photos = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "Photos", StringComparison.Ordinal));
-        Assert.Equal(photos["nodeId"], selects["parentId"]);
-        var skiTrip = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "ski-trip.jpg", StringComparison.Ordinal));
-        Assert.Equal(selects["nodeId"], skiTrip["parentId"]);
+        var selects = doc.Records.Single(r => string.Equals(r.Name, "2026", StringComparison.Ordinal));
+        var photos = doc.Records.Single(r => string.Equals(r.Name, "Photos", StringComparison.Ordinal));
+        Assert.Equal(photos.Id, selects.ParentId);
+        var skiTrip = doc.Records.Single(r => string.Equals(r.Name, "ski-trip.jpg", StringComparison.Ordinal));
+        Assert.Equal(selects.Id, skiTrip.ParentId);
 
         // Verify metadata preservation on a leaf node
-        var beach = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "vacation, beach.jpg", StringComparison.Ordinal));
-        Assert.Equal(2516582L.ToString(System.Globalization.CultureInfo.InvariantCulture), beach["sizeBytes"]?.ToString());
-        var beachProps = Assert.IsAssignableFrom<Dictionary<string, object?>>(beach["properties"]);
+        var beach = doc.Records.Single(r => string.Equals(r.Name, "vacation, beach.jpg", StringComparison.Ordinal));
+        Assert.Equal(2516582L, beach.Size);
+        var beachProps = beach.Properties;
         Assert.Equal("JPEG image", beachProps["Kind"]);
         Assert.Equal("8BIM", beachProps["Creator"]);
         Assert.Equal("JPEG", beachProps["TypeCode"]);
@@ -102,14 +92,14 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Equal("2025-12-20 08:15:00", beachProps["DateCreated"]);
 
         // Unicode names and comments are preserved
-        var resume = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "résumé.pdf", StringComparison.Ordinal));
-        var resumeProps = Assert.IsAssignableFrom<Dictionary<string, object?>>(resume["properties"]);
+        var resume = doc.Records.Single(r => string.Equals(r.Name, "résumé.pdf", StringComparison.Ordinal));
+        var resumeProps = resume.Properties;
         Assert.Equal("déjà vu — naïve", resumeProps["Comments"]);
-        Assert.Contains(doc.Rows, r => string.Equals(r["name"]?.ToString(), "写真.jpg", StringComparison.Ordinal));
+        Assert.Contains(doc.Records, r => string.Equals(r.Name, "写真.jpg", StringComparison.Ordinal));
 
         // Explicit folder rows keep their kind and metadata
-        Assert.Equal("folder", photos["kind"]);
-        var photosProps = Assert.IsAssignableFrom<Dictionary<string, object?>>(photos["properties"]);
+        Assert.Equal(CatalogRecordKind.Folder, photos.Kind);
+        var photosProps = photos.Properties;
         Assert.Equal("Family photos", photosProps["Comments"]);
     }
 
@@ -117,25 +107,16 @@ public sealed class DiskCatalogMakerHierarchyTests
     public async Task ReadAsync_ReorderedColumnsAndMissingAttributes_ImportsCleanly()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-reordered-columns.txt");
-        await using var stream = File.OpenRead(fixturePath);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-reordered-columns.txt"
-        });
-
-        Assert.True(result.Success, result.Error);
-        var doc = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        var doc = await ReadTextAsync(fixturePath);
 
         Assert.Equal(',', doc.Summary.DetectedDelimiter);
         Assert.False(doc.Summary.IsPartialReport);
         Assert.Equal(3, doc.Summary.ImportedRecordsCount);
 
         // Absent attributes are simply missing from properties, not fabricated
-        var vacation = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "vacation.jpg", StringComparison.Ordinal));
-        var props = Assert.IsAssignableFrom<Dictionary<string, object?>>(vacation["properties"]);
+        var vacation = doc.Records.Single(r => string.Equals(r.Name, "vacation.jpg", StringComparison.Ordinal));
+        var props = vacation.Properties;
         Assert.False(props.ContainsKey("Creator"));
         Assert.False(props.ContainsKey("Comments"));
         Assert.Equal("2026-01-06 10:30:00", props["DateModified"]);
@@ -145,83 +126,56 @@ public sealed class DiskCatalogMakerHierarchyTests
     public async Task ReadAsync_HfsAndRelativePaths_ReconstructMacHierarchy()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-hfs-paths.txt");
-        await using var stream = File.OpenRead(fixturePath);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-hfs-paths.txt"
-        });
+        var doc = await ReadTextAsync(fixturePath);
 
-        Assert.True(result.Success, result.Error);
-        var doc = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
-
-        var mediaNodes = doc.Rows.Where(r => string.Equals(r["kind"]?.ToString(), "media", StringComparison.OrdinalIgnoreCase)).ToList();
+        var mediaNodes = doc.Records.Where(r => r.Kind == CatalogRecordKind.Media).ToList();
         Assert.Equal(2, mediaNodes.Count);
-        Assert.Contains(mediaNodes, m => string.Equals(m["name"]?.ToString(), "ClassicDisk", StringComparison.Ordinal));
-        Assert.Contains(mediaNodes, m => string.Equals(m["name"]?.ToString(), "ModernDisk", StringComparison.Ordinal));
+        Assert.Contains(mediaNodes, m => string.Equals(m.Name, "ClassicDisk", StringComparison.Ordinal));
+        Assert.Contains(mediaNodes, m => string.Equals(m.Name, "ModernDisk", StringComparison.Ordinal));
 
         // HFS colon path nests under the explicit folder row
-        var finder = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "Finder", StringComparison.Ordinal));
-        var systemFolder = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "System Folder", StringComparison.Ordinal));
-        Assert.Equal("folder", systemFolder["kind"]);
-        Assert.Equal(systemFolder["nodeId"], finder["parentId"]);
-        var finderProps = Assert.IsAssignableFrom<Dictionary<string, object?>>(finder["properties"]);
+        var finder = doc.Records.Single(r => string.Equals(r.Name, "Finder", StringComparison.Ordinal));
+        var systemFolder = doc.Records.Single(r => string.Equals(r.Name, "System Folder", StringComparison.Ordinal));
+        Assert.Equal(CatalogRecordKind.Folder, systemFolder.Kind);
+        Assert.Equal(systemFolder.Id, finder.ParentId);
+        var finderProps = finder.Properties;
         Assert.Equal("ClassicDisk", finderProps["Volume"]);
 
         // Relative path resolves against the Disk column
-        var readme = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "readme.txt", StringComparison.Ordinal));
-        var modernDisk = mediaNodes.Single(m => string.Equals(m["name"]?.ToString(), "ModernDisk", StringComparison.Ordinal));
-        var documents = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "Documents", StringComparison.Ordinal));
-        Assert.Equal(documents["nodeId"], readme["parentId"]);
-        Assert.Equal(modernDisk["nodeId"], documents["parentId"]);
+        var readme = doc.Records.Single(r => string.Equals(r.Name, "readme.txt", StringComparison.Ordinal));
+        var modernDisk = mediaNodes.Single(m => string.Equals(m.Name, "ModernDisk", StringComparison.Ordinal));
+        var documents = doc.Records.Single(r => string.Equals(r.Name, "Documents", StringComparison.Ordinal));
+        Assert.Equal(documents.Id, readme.ParentId);
+        Assert.Equal(modernDisk.Id, documents.ParentId);
     }
 
     [Fact]
     public async Task ReadAsync_GermanLocalizedExport_PreservesHierarchyAndMetadata()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-localized-de.txt");
-        await using var stream = File.OpenRead(fixturePath);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-localized-de.txt"
-        });
-
-        Assert.True(result.Success, result.Error);
-        var doc = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        var doc = await ReadTextAsync(fixturePath);
 
         Assert.Equal(';', doc.Summary.DetectedDelimiter);
 
-        var media = doc.Rows.Single(r => string.Equals(r["kind"]?.ToString(), "media", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal("Sicherung 2026", media["name"]);
+        var media = doc.Records.Single(r => r.Kind == CatalogRecordKind.Media);
+        Assert.Equal("Sicherung 2026", media.Name);
 
-        var bilanz = doc.Rows.Single(r => string.Equals(r["name"]?.ToString(), "bilanz.pdf", StringComparison.Ordinal));
-        Assert.Equal(Convert.ToInt64(Math.Round(12.5 * 1024 * 1024)), Convert.ToInt64(bilanz["sizeBytes"]));
+        var bilanz = doc.Records.Single(r => string.Equals(r.Name, "bilanz.pdf", StringComparison.Ordinal));
+        Assert.Equal(Convert.ToInt64(Math.Round(12.5 * 1024 * 1024)), bilanz.Size);
 
-        var notizenNodes = doc.Rows.Where(r => string.Equals(r["name"]?.ToString(), "notizen.txt", StringComparison.Ordinal)).ToList();
+        var notizenNodes = doc.Records.Where(r => string.Equals(r.Name, "notizen.txt", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, notizenNodes.Count);
-        Assert.NotEqual(notizenNodes[0]["parentId"], notizenNodes[1]["parentId"]);
+        Assert.NotEqual(notizenNodes[0].ParentId, notizenNodes[1].ParentId);
     }
 
     [Fact]
     public async Task ReadAsync_PartialAndInvalidRows_SynthesizesFoldersAndSummarizesSkipped()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-partial-invalid.txt");
-        await using var stream = File.OpenRead(fixturePath);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-partial-invalid.txt"
-        });
-
-        Assert.True(result.Success, result.Error);
-        var doc = Assert.IsType<DiskCatalogMakerReportDocument>(result.Payload);
+        var doc = await ReadTextAsync(fixturePath);
 
         Assert.True(doc.Summary.IsPartialReport);
         Assert.Equal(4, doc.Summary.TotalRecordsRead);
@@ -231,79 +185,38 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Contains(doc.Summary.UnsupportedFields, f => string.Equals(f, "Thumbnail", StringComparison.Ordinal));
 
         // Verify intermediate folder nodes were synthesized
-        var folderNodes = doc.Rows.Where(r => string.Equals(r["kind"]?.ToString(), "folder", StringComparison.OrdinalIgnoreCase)).ToList();
-        Assert.Contains(folderNodes, f => string.Equals(f["name"]?.ToString(), "Deep", StringComparison.Ordinal));
-        Assert.Contains(folderNodes, f => string.Equals(f["name"]?.ToString(), "Nested", StringComparison.Ordinal));
+        var folderNodes = doc.Records.Where(r => r.Kind == CatalogRecordKind.Folder).ToList();
+        Assert.Contains(folderNodes, f => string.Equals(f.Name, "Deep", StringComparison.Ordinal));
+        Assert.Contains(folderNodes, f => string.Equals(f.Name, "Nested", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task ReadAsync_MissingPathColumn_FailsWithDescriptiveError()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-missing-path.txt");
-        await using var stream = File.OpenRead(fixturePath);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-missing-path.txt"
-        });
+        var failure = await Assert.ThrowsAsync<DiskCatalogMakerMissingPathColumnException>(() => ReadTextAsync(fixturePath));
 
-        Assert.False(result.Success);
-        Assert.Contains("Path", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Path", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ReadAsync_HeaderOnlyReport_FailsWithEmptyReportError()
     {
         var text = "Name\tPath\tSize\r\n";
-        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "empty.txt"
-        });
+        var failure = await Assert.ThrowsAsync<DiskCatalogMakerEmptyReportException>(() => ReadTextAsync(System.Text.Encoding.UTF8.GetBytes(text)));
 
-        Assert.False(result.Success);
-        Assert.Contains("no data rows", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no data rows", failure.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task ReadAsync_CancelledToken_ThrowsOperationCanceled()
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-standard-en.txt");
-        await using var stream = File.OpenRead(fixturePath);
-        using var cancelled = new System.Threading.CancellationTokenSource();
-        cancelled.Cancel();
+        var canceled = new CancellationToken(canceled: true);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-standard-en.txt"
-        }, cancelled.Token));
-    }
-
-    [Fact]
-    public async Task ReadAsync_ProgressReporter_ReachesHundred()
-    {
-        var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "DiskCatalogMaker", "diskcatalogmaker-standard-en.txt");
-        await using var stream = File.OpenRead(fixturePath);
-        var seen = new List<int>();
-        var progress = new SynchronousProgress(seen.Add);
-
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "diskcatalogmaker-text",
-            Source = stream,
-            FileName = "diskcatalogmaker-standard-en.txt",
-            Progress = progress
-        });
-
-        Assert.True(result.Success, result.Error);
-        Assert.Contains(100, seen);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadTextAsync(fixturePath, cancellationToken: canceled));
     }
 
     [Fact]
@@ -340,12 +253,12 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["Docs", folderPath, "", "Disk"],
              ["readme.txt", filePath, "Plain text", "Disk"]], '\t');
 
-        var media = Assert.Single(document.Rows, row => Equals(row["kind"], "media"));
-        var folder = Assert.Single(document.Rows, row => Equals(row["kind"], "folder"));
-        var file = Assert.Single(document.Rows, row => Equals(row["kind"], "file"));
-        Assert.Equal("Docs", folder["name"]);
-        Assert.Equal(media["nodeId"], folder["parentId"]);
-        Assert.Equal(folder["nodeId"], file["parentId"]);
+        var media = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.Media);
+        var folder = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.Folder);
+        var file = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.File);
+        Assert.Equal("Docs", folder.Name);
+        Assert.Equal(media.Id, folder.ParentId);
+        Assert.Equal(folder.Id, file.ParentId);
         Assert.False(document.Summary.IsPartialReport);
     }
 
@@ -359,12 +272,12 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["Disk", rootPath, "4096", "Folder", "Archive"],
              ["readme.txt", rootPath + "readme.txt", "1", "Plain text", ""]], '\t');
 
-        Assert.Equal(2, document.Rows.Count);
-        var media = Assert.Single(document.Rows, row => Equals(row["kind"], "media"));
-        var file = Assert.Single(document.Rows, row => Equals(row["kind"], "file"));
-        Assert.Equal(media["nodeId"], file["parentId"]);
-        Assert.Equal("4096", media["sizeBytes"]);
-        var properties = Assert.IsType<Dictionary<string, object?>>(media["properties"]);
+        Assert.Equal(2, document.Records.Count);
+        var media = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.Media);
+        var file = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.File);
+        Assert.Equal(media.Id, file.ParentId);
+        Assert.Equal(4096L, media.Size);
+        var properties = media.Properties;
         Assert.Equal("Archive", properties["Comments"]);
         Assert.False(document.Summary.IsPartialReport);
     }
@@ -377,7 +290,7 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["a.txt", "/Volumes/Disk/docs/a.txt", "Plain text"],
              ["Docs", "/Volumes/Disk/Docs", "Folder"]], '\t');
 
-        Assert.Equal(2, document.Rows.Count(row => Equals(row["kind"], "folder")));
+        Assert.Equal(2, document.Records.Count(row => row.Kind == CatalogRecordKind.Folder));
         Assert.True(document.Summary.IsPartialReport);
     }
 
@@ -389,13 +302,13 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["DOCS", "/Volumes/Disk/docs", "Folder"],
              ["README", "/Volumes/Disk/docs/DOCS/readme", "Plain text"]], '\t');
 
-        var parent = Assert.Single(document.Rows, row => Equals(row["name"], "docs"));
-        var folder = Assert.Single(document.Rows, row => Equals(row["name"], "DOCS"));
-        var fileParent = Assert.Single(document.Rows, row => Equals(row["name"], "readme"));
-        var file = Assert.Single(document.Rows, row => Equals(row["kind"], "file"));
-        Assert.Equal(parent["nodeId"], folder["parentId"]);
-        Assert.Equal(folder["nodeId"], fileParent["parentId"]);
-        Assert.Equal(fileParent["nodeId"], file["parentId"]);
+        var parent = Assert.Single(document.Records, row => Equals(row.Name, "docs"));
+        var folder = Assert.Single(document.Records, row => Equals(row.Name, "DOCS"));
+        var fileParent = Assert.Single(document.Records, row => Equals(row.Name, "readme"));
+        var file = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.File);
+        Assert.Equal(parent.Id, folder.ParentId);
+        Assert.Equal(folder.Id, fileParent.ParentId);
+        Assert.Equal(fileParent.Id, file.ParentId);
     }
 
     [Fact]
@@ -407,8 +320,4 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Equal("not a date", DiskCatalogMakerHierarchyBuilder.NormalizeDate("not a date"));
     }
 
-    private sealed class SynchronousProgress(Action<int> report) : IProgress<int>
-    {
-        public void Report(int value) => report(value);
-    }
 }

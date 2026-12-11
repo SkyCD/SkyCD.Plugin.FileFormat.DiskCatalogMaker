@@ -13,7 +13,7 @@
         <AssemblyTitle>DiskCatalogMaker</AssemblyTitle>
     </PropertyGroup>
     <PropertyGroup>
-        <Version>0.1.3</Version>
+        <Version>0.1.4</Version>
         <PackageId>SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageId>
         <Description>Import native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>

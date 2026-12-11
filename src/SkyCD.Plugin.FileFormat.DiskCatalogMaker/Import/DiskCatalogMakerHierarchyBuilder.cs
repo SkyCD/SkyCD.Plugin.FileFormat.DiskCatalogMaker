@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
+using SkyCD.SDK.Capabilities.Catalog;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 
@@ -67,7 +68,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         var skippedRecordsCount = 0;
         var importedRecordsCount = 0;
 
-        var nodesById = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
+        var nodesById = new Dictionary<string, CatalogRecord>(StringComparer.Ordinal);
         var synthesizedFolderPaths = new HashSet<string>(StringComparer.Ordinal);
 
         for (var rowIndex = 1; rowIndex < rawRows.Count; rowIndex++)
@@ -118,7 +119,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         List<string> row,
         int rowIndex,
         Dictionary<DiskCatalogMakerColumn, int> columnMap,
-        Dictionary<string, Dictionary<string, object?>> nodesById,
+        Dictionary<string, CatalogRecord> nodesById,
         HashSet<string> synthesizedFolderPaths)
     {
         var path = GetValue(row, columnMap, DiskCatalogMakerColumn.Path);
@@ -223,21 +224,16 @@ public static class DiskCatalogMakerHierarchyBuilder
         var mediaId = EncodeNodeId($"media:{mediaName}");
         if (!nodesById.ContainsKey(mediaId))
         {
-            nodesById[mediaId] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["nodeId"] = mediaId,
-                ["parentId"] = null,
-                ["kind"] = "media",
-                ["name"] = mediaName,
-                ["sizeBytes"] = "0",
-                ["properties"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
-            };
+            nodesById[mediaId] = new CatalogRecord(mediaId, mediaName, CatalogRecordKind.Media);
         }
 
         if (isMediaRoot)
         {
-            nodesById[mediaId]["sizeBytes"] = ParseSize(sizeText).ToString(CultureInfo.InvariantCulture);
-            nodesById[mediaId]["properties"] = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk);
+            nodesById[mediaId] = nodesById[mediaId] with
+            {
+                Size = ParseSize(sizeText),
+                Properties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk)
+            };
             return;
         }
 
@@ -253,14 +249,9 @@ public static class DiskCatalogMakerHierarchyBuilder
             if (!nodesById.ContainsKey(folderId))
             {
                 synthesizedFolderPaths.Add(currentPath);
-                nodesById[folderId] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+                nodesById[folderId] = new CatalogRecord(folderId, folderName, CatalogRecordKind.Folder)
                 {
-                    ["nodeId"] = folderId,
-                    ["parentId"] = currentParentId,
-                    ["kind"] = "folder",
-                    ["name"] = folderName,
-                    ["sizeBytes"] = "0",
-                    ["properties"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+                    ParentId = currentParentId
                 };
             }
 
@@ -276,14 +267,11 @@ public static class DiskCatalogMakerHierarchyBuilder
 
             var folderProperties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk);
 
-            nodesById[folderId] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            nodesById[folderId] = new CatalogRecord(folderId, leafName, CatalogRecordKind.Folder)
             {
-                ["nodeId"] = folderId,
-                ["parentId"] = currentParentId,
-                ["kind"] = "folder",
-                ["name"] = leafName,
-                ["sizeBytes"] = ParseSize(sizeText).ToString(CultureInfo.InvariantCulture),
-                ["properties"] = folderProperties
+                ParentId = currentParentId,
+                Size = ParseSize(sizeText),
+                Properties = folderProperties
             };
         }
         else
@@ -291,14 +279,11 @@ public static class DiskCatalogMakerHierarchyBuilder
             var fileId = EncodeNodeId($"file:{currentPath}/{leafName}");
             var fileProperties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk);
 
-            nodesById[fileId] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            nodesById[fileId] = new CatalogRecord(fileId, leafName, CatalogRecordKind.File)
             {
-                ["nodeId"] = fileId,
-                ["parentId"] = currentParentId,
-                ["kind"] = "file",
-                ["name"] = leafName,
-                ["sizeBytes"] = ParseSize(sizeText).ToString(CultureInfo.InvariantCulture),
-                ["properties"] = fileProperties
+                ParentId = currentParentId,
+                Size = ParseSize(sizeText),
+                Properties = fileProperties
             };
         }
     }

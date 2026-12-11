@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
@@ -25,7 +26,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
         ArgumentNullException.ThrowIfNull(catalog);
 
         var warnings = new List<string>(catalog.Warnings);
-        var rows = new List<Dictionary<string, object?>>();
+        var rows = new List<CatalogRecord>();
 
         var itemsByVolume = catalog.Items
             .GroupBy(static item => item.VolumeId)
@@ -47,7 +48,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
 
         foreach (var volume in catalog.Volumes)
         {
-            rows.Add(BuildVolumeRow(volume, CreateMediaNodeId(volume.VolumeId)));
+            rows.Add(BuildVolumeRecord(volume, CreateMediaNodeId(volume.VolumeId)));
 
             if (!itemsByVolume.TryGetValue(volume.VolumeId, out var volumeItems))
             {
@@ -57,7 +58,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
             foreach (var entry in OrderItems(volumeItems, volume.Name))
             {
                 importedItemCount++;
-                rows.Add(BuildItemRow(
+                rows.Add(BuildItemRecord(
                     entry.Item,
                     entry.Path,
                     volume,
@@ -82,13 +83,13 @@ public static class DiskCatalogMakerV5HierarchyBuilder
             };
             AddWarning(warnings,
                 $"items reference volume {orphanGroup.Key}, which has no volume record; a media node was synthesized.");
-            rows.Add(BuildVolumeRow(orphanVolume, CreateMediaNodeId(orphanVolume.VolumeId)));
+            rows.Add(BuildVolumeRecord(orphanVolume, CreateMediaNodeId(orphanVolume.VolumeId)));
 
             var orphanItems = orphanGroup.ToDictionary(static item => item.ItemId);
             foreach (var entry in OrderItems(orphanItems, orphanVolume.Name))
             {
                 importedItemCount++;
-                rows.Add(BuildItemRow(
+                rows.Add(BuildItemRecord(
                     entry.Item,
                     entry.Path,
                     orphanVolume,
@@ -127,7 +128,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
             .ToList();
     }
 
-    private static Dictionary<string, object?> BuildVolumeRow(DiskCatalogMakerV5Volume volume, string nodeId)
+    private static CatalogRecord BuildVolumeRecord(DiskCatalogMakerV5Volume volume, string nodeId)
     {
         var properties = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -153,18 +154,13 @@ public static class DiskCatalogMakerV5HierarchyBuilder
             properties["Scanned"] = FormatTimestamp(scanned);
         }
 
-        return new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        return new CatalogRecord(nodeId, volume.Name, CatalogRecordKind.Media)
         {
-            ["nodeId"] = nodeId,
-            ["parentId"] = null,
-            ["kind"] = "media",
-            ["name"] = volume.Name,
-            ["sizeBytes"] = "0",
-            ["properties"] = properties
+            Properties = properties
         };
     }
 
-    private static Dictionary<string, object?> BuildItemRow(
+    private static CatalogRecord BuildItemRecord(
         DiskCatalogMakerV5Item item,
         string path,
         DiskCatalogMakerV5Volume volume,
@@ -254,16 +250,14 @@ public static class DiskCatalogMakerV5HierarchyBuilder
         AddAliasProperties(item, volume, volumeItems, aliasesByItemId, properties);
         AddThumbnailProperties(item, thumbnailsByKey, thumbnailExistence, packageRoot, properties);
 
-        return new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        var kind = item.Kind is DiskCatalogMakerV5ItemKind.Directory or DiskCatalogMakerV5ItemKind.Package
+            ? CatalogRecordKind.Folder
+            : CatalogRecordKind.File;
+        return new CatalogRecord(nodeId, item.Name, kind)
         {
-            ["nodeId"] = nodeId,
-            ["parentId"] = parentId,
-            ["kind"] = item.Kind is DiskCatalogMakerV5ItemKind.Directory or DiskCatalogMakerV5ItemKind.Package
-                ? "folder"
-                : "file",
-            ["name"] = item.Name,
-            ["sizeBytes"] = item.SizeBytes.ToString(CultureInfo.InvariantCulture),
-            ["properties"] = properties
+            ParentId = parentId,
+            Size = item.SizeBytes <= long.MaxValue ? (long)item.SizeBytes : 0L,
+            Properties = properties
         };
     }
 

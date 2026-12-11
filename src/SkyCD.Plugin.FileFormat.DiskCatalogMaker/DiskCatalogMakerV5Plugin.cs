@@ -1,12 +1,16 @@
-using System;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Parsing;
+using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Capabilities.FileFormats;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 
@@ -15,7 +19,7 @@ namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 /// (.dcmf single-file catalogs and .dcmd package catalogs).
 /// </summary>
 public sealed class DiskCatalogMakerV5Plugin :
-    IFileFormatPluginCapability,
+    IFileReader,
     IContentAwareFileFormatCapability,
     IFolderAwareFileFormatCapability
 {
@@ -85,100 +89,48 @@ public sealed class DiskCatalogMakerV5Plugin :
         }
     }
 
-    public async Task<FileFormatReadResult> ReadAsync(
-        FileFormatReadRequest request,
-        CancellationToken cancellationToken = default)
+    public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var sourcePath = ResolveSourcePath(request);
-            string? catalogPath = null;
-            string? packageRoot = null;
-
-            if (!string.IsNullOrWhiteSpace(sourcePath) && Directory.Exists(sourcePath))
-            {
-                packageRoot = sourcePath;
-                catalogPath = Path.Combine(sourcePath, "Catalog.dcm");
-                if (!File.Exists(catalogPath))
-                {
-                    throw new DiskCatalogMakerV5MissingCatalogException(sourcePath);
-                }
-            }
-            else if (!string.IsNullOrWhiteSpace(sourcePath) && File.Exists(sourcePath))
-            {
-                catalogPath = sourcePath;
-                if (string.Equals(Path.GetFileName(sourcePath), "Catalog.dcm", StringComparison.OrdinalIgnoreCase))
-                {
-                    packageRoot = Path.GetDirectoryName(sourcePath);
-                }
-            }
-
-            request.Progress?.Report(5);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var payload = catalogPath is not null
-                ? await ReadFileBoundedAsync(catalogPath, cancellationToken)
-                : await ReadStreamBoundedAsync(request.Source, cancellationToken);
-
-            request.Progress?.Report(40);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var catalog = DiskCatalogMakerV5Parser.Parse(payload, catalogPath ?? request.FileName ?? "catalog");
-
-            request.Progress?.Report(70);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var document = DiskCatalogMakerV5HierarchyBuilder.Build(catalog, packageRoot);
-
-            request.Progress?.Report(100);
-            return new FileFormatReadResult
-            {
-                Success = true,
-                Payload = document
-            };
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            return new FileFormatReadResult
-            {
-                Success = false,
-                Error = exception.Message
-            };
-        }
+        var metadata = new Dictionary<string, object?>(StringComparer.Ordinal);
+        return new FileReadResult(ReadRecordsAsync(sourcePath, metadata, cancellationToken),
+            new ReadOnlyDictionary<string, object?>(metadata));
     }
 
-    public Task<FileFormatWriteResult> WriteAsync(
-        FileFormatWriteRequest request,
-        CancellationToken cancellationToken = default)
+    private async IAsyncEnumerable<CatalogRecord> ReadRecordsAsync(string sourcePath,
+        Dictionary<string, object?> metadata, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        return Task.FromResult(new FileFormatWriteResult
-        {
-            Success = false,
-            Error = "DiskCatalogMaker native catalogs are not supported for writing. Format is read-only."
-        });
-    }
+        cancellationToken.ThrowIfCancellationRequested();
+        var catalogPath = sourcePath;
+        string? packageRoot = null;
 
-    private static string? ResolveSourcePath(FileFormatReadRequest request)
-    {
-        if (!string.IsNullOrWhiteSpace(request.SourcePath))
+        if (Directory.Exists(sourcePath))
         {
-            return request.SourcePath;
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.FileName))
-        {
-            var candidate = request.FileName;
-            if (Directory.Exists(candidate) || File.Exists(candidate))
+            packageRoot = sourcePath;
+            catalogPath = Path.Combine(sourcePath, "Catalog.dcm");
+            if (!File.Exists(catalogPath))
             {
-                return candidate;
+                throw new DiskCatalogMakerV5MissingCatalogException(sourcePath);
             }
         }
+        else if (string.Equals(Path.GetFileName(sourcePath), "Catalog.dcm", StringComparison.OrdinalIgnoreCase))
+        {
+            packageRoot = Path.GetDirectoryName(Path.GetFullPath(sourcePath));
+        }
 
-        return null;
+        var payload = await ReadFileBoundedAsync(catalogPath, cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var catalog = DiskCatalogMakerV5Parser.Parse(payload, catalogPath);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var document = DiskCatalogMakerV5HierarchyBuilder.Build(catalog, packageRoot);
+
+        foreach (var item in DiskCatalogMakerImportItems.Create(document.Records, document.Summary, metadata, cancellationToken))
+        {
+            yield return item;
+        }
     }
 
     private static bool ReadHeader(Stream stream, Span<byte> header)
@@ -220,17 +172,7 @@ public sealed class DiskCatalogMakerV5Plugin :
     {
         await using var stream = new FileStream(
             path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return await ReadStreamBoundedAsync(stream, cancellationToken);
-    }
-
-    private static async Task<byte[]> ReadStreamBoundedAsync(Stream stream, CancellationToken cancellationToken)
-    {
-        if (stream is null)
-        {
-            throw new DiskCatalogMakerV5MissingSourceException();
-        }
-
-        if (stream.CanSeek && stream.Length > DiskCatalogMakerV5Format.MaximumCatalogBytes)
+        if (stream.Length > DiskCatalogMakerV5Format.MaximumCatalogBytes)
         {
             throw new DiskCatalogMakerV5CatalogTooLargeException(
                 stream.Length, DiskCatalogMakerV5Format.MaximumCatalogBytes);

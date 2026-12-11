@@ -18,7 +18,7 @@ internal static class ReaderFixture
     internal static async Task<DiskCatalogMakerReportDocument> ReadTextAsync(string path,
         CancellationToken cancellationToken = default)
     {
-        var (records, metadata) = new DiskCatalogMakerPlugin().ReadAsync(path, cancellationToken);
+        var (records, metadata) = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry()).ReadAsync(path, cancellationToken);
         var items = await records.ToArrayAsync(cancellationToken);
         return new DiskCatalogMakerReportDocument(items, ReadSummary<DiskCatalogMakerImportSummary>(metadata));
     }

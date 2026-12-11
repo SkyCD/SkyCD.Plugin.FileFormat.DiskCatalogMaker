@@ -18,7 +18,7 @@ namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
 
 public sealed class DiskCatalogMakerHierarchyTests
 {
-    private readonly DiskCatalogMakerPlugin plugin = new();
+    private readonly DiskCatalogMakerPlugin plugin = new(new RecordingTranslationRegistry());
 
     [Fact]
     public async Task ReadAsync_WithPipeDelimitedExport_DetectsAndImports()

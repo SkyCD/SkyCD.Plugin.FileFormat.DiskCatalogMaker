@@ -38,7 +38,7 @@ public sealed class DiskCatalogMakerLegacyEncodingTests
         var encoding = EncodingFor(kind, byteOrderMark);
         var payload = encoding.GetPreamble().Concat(encoding.GetBytes(BuildReport(name, comment))).ToArray();
         using var stream = new MemoryStream(payload);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
 
         Assert.True(plugin.CanHandleContent(stream));
 
@@ -53,7 +53,7 @@ public sealed class DiskCatalogMakerLegacyEncodingTests
     public async Task UndetectableEncoding_ProducesActionableImportError()
     {
         using var stream = new MemoryStream([]);
-        var plugin = new DiskCatalogMakerPlugin();
+        var plugin = new DiskCatalogMakerPlugin(new RecordingTranslationRegistry());
 
         Assert.False(plugin.CanHandleContent(stream));
 

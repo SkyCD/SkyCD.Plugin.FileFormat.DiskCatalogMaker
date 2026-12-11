@@ -1,3 +1,4 @@
+using SkyCD.SDK.Localization;
 using CsvHelper;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
@@ -21,6 +22,13 @@ namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 /// </summary>
 public sealed class DiskCatalogMakerPlugin : IFileReader, IContentAwareFileFormatCapability
 {
+    public DiskCatalogMakerPlugin(ITranslationRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(DiskCatalogMakerPlugin).Assembly,
+            "SkyCD.Plugin.FileFormat.DiskCatalogMaker.Translations."));
+    }
+
     private static readonly string[] GenericCsvHeaders = ["NodeId", "ParentId", "Kind", "Name", "SizeBytes"];
 
     public FileFormatDescriptor SupportedFormat =>

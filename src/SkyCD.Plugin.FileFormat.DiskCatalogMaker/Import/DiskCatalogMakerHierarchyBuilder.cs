@@ -151,7 +151,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             throw new DiskCatalogMakerEmptyRowPathException();
         }
 
-        string mediaName;
+        string? mediaName = null;
         if (!string.IsNullOrWhiteSpace(disk))
         {
             mediaName = disk.Trim();
@@ -161,21 +161,21 @@ public static class DiskCatalogMakerHierarchyBuilder
                 segments.RemoveAt(0);
             }
         }
-        else
+        else if (trimmedPath.StartsWith('/') || (isHfsPath && !trimmedPath.StartsWith(':')))
         {
             mediaName = segments[0];
             segments.RemoveAt(0);
         }
 
         var preferredName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        var isMediaRoot = segments.Count == 0 &&
+        var isMediaRoot = mediaName is not null && segments.Count == 0 &&
             (preferredName is null || preferredName.Equals(mediaName, StringComparison.Ordinal));
         string leafName;
         List<string> folderSegments;
 
         if (isMediaRoot)
         {
-            leafName = mediaName;
+            leafName = mediaName!;
             folderSegments = [];
         }
         else if (isExplicitFolder)
@@ -187,7 +187,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             }
 
             folderSegments = segments;
-            leafName = folderSegments.Count > 0 ? folderSegments[^1] : (preferredName ?? mediaName);
+            leafName = folderSegments.Count > 0 ? folderSegments[^1] : (preferredName ?? mediaName ?? $"Item_{rowIndex}");
             if (folderSegments.Count > 0)
             {
                 folderSegments.RemoveAt(folderSegments.Count - 1);
@@ -220,30 +220,31 @@ public static class DiskCatalogMakerHierarchyBuilder
             }
         }
 
-        // 1. Ensure media root exists
-        var mediaId = EncodeNodeId($"media:{mediaName}");
-        if (!nodesById.ContainsKey(mediaId))
+        string? mediaId = null;
+        if (mediaName is not null)
         {
-            nodesById[mediaId] = new CatalogRecord(mediaId, mediaName, CatalogRecordKind.Media);
-        }
+            mediaId = EncodeNodeId($"media:{mediaName}");
+            if (!nodesById.ContainsKey(mediaId))
+                nodesById[mediaId] = new CatalogRecord(mediaId, mediaName, CatalogRecordKind.Media);
 
-        if (isMediaRoot)
-        {
-            nodesById[mediaId] = nodesById[mediaId] with
+            if (isMediaRoot)
             {
-                Size = ParseSize(sizeText),
-                Properties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk)
-            };
-            return;
+                nodesById[mediaId] = nodesById[mediaId] with
+                {
+                    Size = ParseSize(sizeText),
+                    Properties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk)
+                };
+                return;
+            }
         }
 
         // 2. Ensure intermediate folders exist
         var currentParentId = mediaId;
-        var currentPath = mediaName;
+        var currentPath = mediaName ?? string.Empty;
         for (var i = 0; i < folderSegments.Count; i++)
         {
             var folderName = folderSegments[i];
-            currentPath = $"{currentPath}/{folderName}";
+            currentPath = currentPath.Length == 0 ? folderName : $"{currentPath}/{folderName}";
             var folderId = EncodeNodeId($"folder:{currentPath}");
 
             if (!nodesById.ContainsKey(folderId))
@@ -261,7 +262,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         // 3. Create or update the target node
         if (isExplicitFolder)
         {
-            var folderPath = $"{currentPath}/{leafName}";
+            var folderPath = currentPath.Length == 0 ? leafName : $"{currentPath}/{leafName}";
             var folderId = EncodeNodeId($"folder:{folderPath}");
             synthesizedFolderPaths.Remove(folderPath);
 
@@ -276,7 +277,8 @@ public static class DiskCatalogMakerHierarchyBuilder
         }
         else
         {
-            var fileId = EncodeNodeId($"file:{currentPath}/{leafName}");
+            var filePath = currentPath.Length == 0 ? leafName : $"{currentPath}/{leafName}";
+            var fileId = EncodeNodeId($"file:{filePath}");
             var fileProperties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk);
 
             nodesById[fileId] = new CatalogRecord(fileId, leafName, CatalogRecordKind.File)

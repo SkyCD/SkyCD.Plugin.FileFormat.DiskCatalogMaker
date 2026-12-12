@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.FileFormats;
@@ -35,6 +36,30 @@ public sealed class DiskCatalogMakerHierarchyTests
         var row = Assert.Single(document.Records, entry => Equals(entry.Name, "note.txt"));
         var properties = row.Properties;
         Assert.Equal("First | line\nSecond line", properties["Comments"]);
+    }
+
+    [Theory]
+    [InlineData("Library/", "Library/x.txt", "LIbrary/", "LIbrary/x.txt", "root.txt")]
+    [InlineData(":Library:", ":Library:x.txt", ":LIbrary:", ":LIbrary:x.txt", ":root.txt")]
+    public async Task ReadAsync_RelativePathsPreserveRootItems(string firstFolder, string firstFile,
+        string secondFolder, string secondFile, string rootFile)
+    {
+        var text = "Name|Path|Size|Kind\n" +
+            $"Library|{firstFolder}||Folder\n" +
+            $"x.txt|{firstFile}|1|File\n" +
+            $"LIbrary|{secondFolder}||Folder\n" +
+            $"x.txt|{secondFile}|2|File\n" +
+            $"root.txt|{rootFile}|3|File\n";
+        var document = await ReadTextAsync(Encoding.UTF8.GetBytes(text));
+        Assert.Equal(5, document.Records.Count);
+        var first = Assert.Single(document.Records, entry => entry.Name == "Library");
+        var second = Assert.Single(document.Records, entry => entry.Name == "LIbrary");
+        Assert.Null(first.ParentId);
+        Assert.Null(second.ParentId);
+        Assert.Contains(document.Records, entry => entry.Name == "x.txt" && entry.ParentId == first.Id);
+        Assert.Contains(document.Records, entry => entry.Name == "x.txt" && entry.ParentId == second.Id);
+        Assert.Contains(document.Records, entry => entry.Name == "root.txt" && entry.ParentId is null);
+        Assert.DoesNotContain(document.Records, entry => entry.Kind == CatalogRecordKind.Media);
     }
 
     [Fact]

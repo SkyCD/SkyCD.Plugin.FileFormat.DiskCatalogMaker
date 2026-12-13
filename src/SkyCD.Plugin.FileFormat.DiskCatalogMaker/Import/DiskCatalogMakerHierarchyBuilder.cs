@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.SDK.Capabilities.Catalog;
+using Humanizer;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 
@@ -404,10 +405,10 @@ public static class DiskCatalogMakerHierarchyBuilder
             {
                 var multiplier = unit switch
                 {
-                    "TB" or "T" => 1024L * 1024 * 1024 * 1024,
-                    "GB" or "G" => 1024L * 1024 * 1024,
-                    "MB" or "M" => 1024L * 1024,
-                    "KB" or "K" => 1024L,
+                    "TB" or "T" => (long)1.Terabytes().Bytes,
+                    "GB" or "G" => (long)1.Gigabytes().Bytes,
+                    "MB" or "M" => (long)1.Megabytes().Bytes,
+                    "KB" or "K" => (long)1.Kilobytes().Bytes,
                     "B" or "BYTE" or "BYTES" => 1L,
                     _ => 1L
                 };

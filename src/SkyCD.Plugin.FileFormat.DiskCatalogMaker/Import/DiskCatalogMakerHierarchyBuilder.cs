@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using SkyCD.Text.Formatting;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.SDK.Capabilities.Catalog;
@@ -368,57 +369,14 @@ public static class DiskCatalogMakerHierarchyBuilder
 
     public static long ParseSize(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (ByteSizeParser.TryParseLocalizedBytes(raw, out var bytes, clampOverflow: true,
+                unknownUnitAsBytes: true, allowIecUnits: false))
         {
-            return 0L;
+            return bytes;
         }
 
-        var trimmed = raw.Trim();
-
-        // Check unit suffix
-        var unitMatch = Regex.Match(trimmed, @"^([0-9.,\s]+)\s*([a-zA-Z]+)$");
-        if (unitMatch.Success)
-        {
-            var numberPart = unitMatch.Groups[1].Value.Trim().Replace(" ", string.Empty);
-            var unit = unitMatch.Groups[2].Value.Trim().ToUpperInvariant();
-
-            // European comma decimal separator e.g. "12,5 MB"
-            if (numberPart.Contains(',') && !numberPart.Contains('.'))
-            {
-                numberPart = numberPart.Replace(',', '.');
-            }
-            else if (numberPart.Contains(',') && numberPart.Contains('.'))
-            {
-                // Grouping separators e.g. "1,048.5"
-                if (numberPart.LastIndexOf('.') > numberPart.LastIndexOf(','))
-                {
-                    numberPart = numberPart.Replace(",", string.Empty);
-                }
-                else
-                {
-                    numberPart = numberPart.Replace(".", string.Empty).Replace(',', '.');
-                }
-            }
-
-            if (double.TryParse(numberPart, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedValue))
-            {
-                var multiplier = unit switch
-                {
-                    "TB" or "T" => 1024L * 1024 * 1024 * 1024,
-                    "GB" or "G" => 1024L * 1024 * 1024,
-                    "MB" or "M" => 1024L * 1024,
-                    "KB" or "K" => 1024L,
-                    "B" or "BYTE" or "BYTES" => 1L,
-                    _ => 1L
-                };
-
-                return (long)Math.Round(parsedValue * multiplier);
-            }
-        }
-
-        // Clean integer formats: remove spaces, dots or commas used as thousand separators
-        var digitsOnly = Regex.Replace(trimmed, @"[^\d]", string.Empty);
-        return long.TryParse(digitsOnly, NumberStyles.Integer, CultureInfo.InvariantCulture, out var size) ? size : 0L;
+        var digits = Regex.Replace(raw ?? string.Empty, @"[^\d]", string.Empty);
+        return long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out bytes) ? bytes : 0;
     }
 
     /// <summary>

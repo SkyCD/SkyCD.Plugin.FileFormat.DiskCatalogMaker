@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using SkyCD.SDK.Localization;
 using CsvHelper;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
@@ -22,7 +23,7 @@ namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 /// </summary>
 public sealed class DiskCatalogMakerPlugin : IFileReader, IContentAwareFileFormatCapability
 {
-    public DiskCatalogMakerPlugin(ITranslationRegistry registry)
+    public DiskCatalogMakerPlugin(ITranslationService registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(DiskCatalogMakerPlugin).Assembly,

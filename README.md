@@ -109,5 +109,3 @@ Not supported:
 
   The tests read the sample catalog and report files under `tests/.../Fixtures/` and generate more of
   their own, so running them needs no DiskCatalogMaker installation.
-
-Licensed under [MIT](LICENSE). Bundled dependencies retain their own licenses.

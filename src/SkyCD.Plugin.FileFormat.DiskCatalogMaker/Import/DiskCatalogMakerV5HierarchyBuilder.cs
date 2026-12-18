@@ -156,7 +156,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
 
         return new CatalogRecord(nodeId, volume.Name, CatalogRecordKind.Media)
         {
-            Properties = properties
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
         };
     }
 
@@ -257,7 +257,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
         {
             ParentId = parentId,
             Size = item.SizeBytes <= long.MaxValue ? (long)item.SizeBytes : 0L,
-            Properties = properties
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
         };
     }
 

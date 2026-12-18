@@ -94,6 +94,12 @@ Not supported:
 - **Preview images**: for package catalogs the image location is recorded, but the images themselves
   are not copied into the SkyCD catalog.
 
+## License
+
+[MIT](LICENSE). Bundled dependencies retain their own licenses:
+
+- [CsvHelper](third-party-licenses/CsvHelper) (MS-PL OR Apache-2.0)
+
 ## Contributing
 
 - Report bugs and request features through [GitHub Issues](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker/issues).

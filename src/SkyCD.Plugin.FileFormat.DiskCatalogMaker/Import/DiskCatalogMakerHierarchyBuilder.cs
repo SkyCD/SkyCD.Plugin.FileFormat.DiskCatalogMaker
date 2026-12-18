@@ -233,7 +233,7 @@ public static class DiskCatalogMakerHierarchyBuilder
                 nodesById[mediaId] = nodesById[mediaId] with
                 {
                     Size = ParseSize(sizeText),
-                    Properties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk)
+                    Properties = new SkyCD.SDK.Properties.PropertiesCollection(BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk))
                 };
                 return;
             }
@@ -273,7 +273,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             {
                 ParentId = currentParentId,
                 Size = ParseSize(sizeText),
-                Properties = folderProperties
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection(folderProperties)
             };
         }
         else
@@ -286,7 +286,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             {
                 ParentId = currentParentId,
                 Size = ParseSize(sizeText),
-                Properties = fileProperties
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection(fileProperties)
             };
         }
     }

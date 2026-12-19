@@ -1,4 +1,5 @@
 using SkyCD.TestSupport;
+using SkyCD.SDK.Models;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using System;
 using System.Collections.Generic;
@@ -59,7 +60,7 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Contains(document.Records, entry => entry.Name == "x.txt" && entry.ParentId == first.Id);
         Assert.Contains(document.Records, entry => entry.Name == "x.txt" && entry.ParentId == second.Id);
         Assert.Contains(document.Records, entry => entry.Name == "root.txt" && entry.ParentId is null);
-        Assert.DoesNotContain(document.Records, entry => entry.Kind == CatalogRecordKind.Media);
+        Assert.DoesNotContain(document.Records, entry => entry.Kind == CatalogItemKind.Media);
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public sealed class DiskCatalogMakerHierarchyTests
         var doc = await ReadTextAsync(fixturePath);
 
         // Verify media roots
-        var mediaNodes = doc.Records.Where(r => r.Kind == CatalogRecordKind.Media).ToList();
+        var mediaNodes = doc.Records.Where(r => r.Kind == CatalogItemKind.Media).ToList();
         Assert.Equal(2, mediaNodes.Count);
         Assert.Contains(mediaNodes, m => string.Equals(m.Name, "Archive Disk 1", StringComparison.Ordinal));
         Assert.Contains(mediaNodes, m => string.Equals(m.Name, "Backup 2026", StringComparison.Ordinal));
@@ -123,7 +124,7 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Contains(doc.Records, r => string.Equals(r.Name, "写真.jpg", StringComparison.Ordinal));
 
         // Explicit folder rows keep their kind and metadata
-        Assert.Equal(CatalogRecordKind.Folder, photos.Kind);
+        Assert.Equal(CatalogItemKind.Folder, photos.Kind);
         var photosProps = photos.Properties;
         Assert.Equal("Family photos", photosProps["Comments"]);
     }
@@ -154,7 +155,7 @@ public sealed class DiskCatalogMakerHierarchyTests
 
         var doc = await ReadTextAsync(fixturePath);
 
-        var mediaNodes = doc.Records.Where(r => r.Kind == CatalogRecordKind.Media).ToList();
+        var mediaNodes = doc.Records.Where(r => r.Kind == CatalogItemKind.Media).ToList();
         Assert.Equal(2, mediaNodes.Count);
         Assert.Contains(mediaNodes, m => string.Equals(m.Name, "ClassicDisk", StringComparison.Ordinal));
         Assert.Contains(mediaNodes, m => string.Equals(m.Name, "ModernDisk", StringComparison.Ordinal));
@@ -162,7 +163,7 @@ public sealed class DiskCatalogMakerHierarchyTests
         // HFS colon path nests under the explicit folder row
         var finder = doc.Records.Single(r => string.Equals(r.Name, "Finder", StringComparison.Ordinal));
         var systemFolder = doc.Records.Single(r => string.Equals(r.Name, "System Folder", StringComparison.Ordinal));
-        Assert.Equal(CatalogRecordKind.Folder, systemFolder.Kind);
+        Assert.Equal(CatalogItemKind.Folder, systemFolder.Kind);
         Assert.Equal(systemFolder.Id, finder.ParentId);
         var finderProps = finder.Properties;
         Assert.Equal("ClassicDisk", finderProps["Volume"]);
@@ -184,7 +185,7 @@ public sealed class DiskCatalogMakerHierarchyTests
 
         Assert.Equal(';', doc.Summary.DetectedDelimiter);
 
-        var media = doc.Records.Single(r => r.Kind == CatalogRecordKind.Media);
+        var media = doc.Records.Single(r => r.Kind == CatalogItemKind.Media);
         Assert.Equal("Sicherung 2026", media.Name);
 
         var bilanz = doc.Records.Single(r => string.Equals(r.Name, "bilanz.pdf", StringComparison.Ordinal));
@@ -210,7 +211,7 @@ public sealed class DiskCatalogMakerHierarchyTests
         Assert.Contains(doc.Summary.UnsupportedFields, f => string.Equals(f, "Thumbnail", StringComparison.Ordinal));
 
         // Verify intermediate folder nodes were synthesized
-        var folderNodes = doc.Records.Where(r => r.Kind == CatalogRecordKind.Folder).ToList();
+        var folderNodes = doc.Records.Where(r => r.Kind == CatalogItemKind.Folder).ToList();
         Assert.Contains(folderNodes, f => string.Equals(f.Name, "Deep", StringComparison.Ordinal));
         Assert.Contains(folderNodes, f => string.Equals(f.Name, "Nested", StringComparison.Ordinal));
     }
@@ -278,9 +279,9 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["Docs", folderPath, "", "Disk"],
              ["readme.txt", filePath, "Plain text", "Disk"]], '\t');
 
-        var media = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.Media);
-        var folder = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.Folder);
-        var file = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.File);
+        var media = Assert.Single(document.Records, row => row.Kind == CatalogItemKind.Media);
+        var folder = Assert.Single(document.Records, row => row.Kind == CatalogItemKind.Folder);
+        var file = Assert.Single(document.Records, row => row.Kind == CatalogItemKind.File);
         Assert.Equal("Docs", folder.Name);
         Assert.Equal(media.Id, folder.ParentId);
         Assert.Equal(folder.Id, file.ParentId);
@@ -298,8 +299,8 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["readme.txt", rootPath + "readme.txt", "1", "Plain text", ""]], '\t');
 
         Assert.Equal(2, document.Records.Count);
-        var media = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.Media);
-        var file = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.File);
+        var media = Assert.Single(document.Records, row => row.Kind == CatalogItemKind.Media);
+        var file = Assert.Single(document.Records, row => row.Kind == CatalogItemKind.File);
         Assert.Equal(media.Id, file.ParentId);
         Assert.Equal(4096L, media.Size);
         var properties = media.Properties;
@@ -315,7 +316,7 @@ public sealed class DiskCatalogMakerHierarchyTests
              ["a.txt", "/Volumes/Disk/docs/a.txt", "Plain text"],
              ["Docs", "/Volumes/Disk/Docs", "Folder"]], '\t');
 
-        Assert.Equal(2, document.Records.Count(row => row.Kind == CatalogRecordKind.Folder));
+        Assert.Equal(2, document.Records.Count(row => row.Kind == CatalogItemKind.Folder));
         Assert.True(document.Summary.IsPartialReport);
     }
 
@@ -330,7 +331,7 @@ public sealed class DiskCatalogMakerHierarchyTests
         var parent = Assert.Single(document.Records, row => Equals(row.Name, "docs"));
         var folder = Assert.Single(document.Records, row => Equals(row.Name, "DOCS"));
         var fileParent = Assert.Single(document.Records, row => Equals(row.Name, "readme"));
-        var file = Assert.Single(document.Records, row => row.Kind == CatalogRecordKind.File);
+        var file = Assert.Single(document.Records, row => row.Kind == CatalogItemKind.File);
         Assert.Equal(parent.Id, folder.ParentId);
         Assert.Equal(folder.Id, fileParent.ParentId);
         Assert.Equal(fileParent.Id, file.ParentId);

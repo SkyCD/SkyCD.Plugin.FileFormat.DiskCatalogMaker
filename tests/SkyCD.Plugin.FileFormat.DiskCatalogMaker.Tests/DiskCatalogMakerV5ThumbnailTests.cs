@@ -1,4 +1,5 @@
 using System;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -135,12 +136,12 @@ public sealed class DiskCatalogMakerV5ThumbnailTests
             packageRoot);
     }
 
-    private static CatalogRecord Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
+    private static CatalogItem Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
     {
         return Assert.Single(document.Records, row => row.Id == nodeId);
     }
 
-    private static IReadOnlyDictionary<string, object?> Properties(CatalogRecord row)
+    private static IReadOnlyDictionary<string, object?> Properties(CatalogItem row)
     {
         return row.Properties;
     }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SkyCD.SDK.Models;
 using System.Text.Json;
 using System.Threading;
 using SkyCD.SDK.Capabilities.Catalog;
@@ -9,7 +10,7 @@ internal static class DiskCatalogMakerImportItems
 {
     internal const string SummarySection = "diskCatalogMakerImportSummary";
 
-    internal static IEnumerable<CatalogRecord> Create<TSummary>(IEnumerable<CatalogRecord> records,
+    internal static IEnumerable<CatalogItem> Create<TSummary>(IEnumerable<CatalogItem> records,
         TSummary summary, Dictionary<string, object?> metadata, CancellationToken cancellationToken)
     {
         foreach (var record in records)

@@ -1,4 +1,5 @@
 using System;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -79,7 +80,7 @@ public sealed class DiskCatalogMakerV5ParserTests
         var media = Find(document, "media:7");
         var mediaProperties = Properties(media);
         Assert.Null(media.ParentId);
-        Assert.Equal(CatalogRecordKind.Media, media.Kind);
+        Assert.Equal(CatalogItemKind.Media, media.Kind);
         Assert.Equal("Disk", mediaProperties["Kind"]);
         Assert.Equal("HFS+", mediaProperties["FileSystem"]);
         Assert.Equal("500000000000", mediaProperties["CapacityBytes"]);
@@ -87,14 +88,14 @@ public sealed class DiskCatalogMakerV5ParserTests
 
         var folder = Find(document, "item:7:10");
         Assert.Equal("media:7", folder.ParentId);
-        Assert.Equal(CatalogRecordKind.Folder, folder.Kind);
+        Assert.Equal(CatalogItemKind.Folder, folder.Kind);
         Assert.Equal("ドキュメント", folder.Name);
         Assert.Equal("My Disk/ドキュメント", Properties(folder)["CatalogPath"]);
 
         var file = Find(document, "item:7:11");
         var fileProperties = Properties(file);
         Assert.Equal("item:7:10", file.ParentId);
-        Assert.Equal(CatalogRecordKind.File, file.Kind);
+        Assert.Equal(CatalogItemKind.File, file.Kind);
         Assert.Equal("résumé.pdf", file.Name);
         Assert.Equal(12345L, file.Size);
         Assert.Equal("My Disk/ドキュメント/résumé.pdf", fileProperties["CatalogPath"]);
@@ -220,7 +221,7 @@ public sealed class DiskCatalogMakerV5ParserTests
             DiskCatalogMakerV5HierarchyBuilder.Build(catalog),
             "item:1:21");
         var properties = Properties(row);
-        Assert.Equal(CatalogRecordKind.File, row.Kind);
+        Assert.Equal(CatalogItemKind.File, row.Kind);
         Assert.Equal("true", properties["Alias"]);
         Assert.Equal("20", properties["AliasTargetItemId"]);
         Assert.Equal("Archive/Documents", properties["AliasTargetPath"]);
@@ -279,7 +280,7 @@ public sealed class DiskCatalogMakerV5ParserTests
             warning => warning.Contains("unknown kind 9", StringComparison.Ordinal));
 
         var document = DiskCatalogMakerV5HierarchyBuilder.Build(catalog);
-        Assert.Equal(CatalogRecordKind.File, Find(document, "item:1:41").Kind);
+        Assert.Equal(CatalogItemKind.File, Find(document, "item:1:41").Kind);
     }
 
     [Fact]
@@ -341,7 +342,7 @@ public sealed class DiskCatalogMakerV5ParserTests
 
         var media = Find(document, "media:5");
         Assert.Equal("Volume 5", media.Name);
-        Assert.Equal(CatalogRecordKind.Media, media.Kind);
+        Assert.Equal(CatalogItemKind.Media, media.Kind);
         Assert.Equal("media:5", Find(document, "item:5:50").ParentId);
         Assert.Equal(0, document.Summary.VolumeCount);
         Assert.Equal(1, document.Summary.ImportedItemCount);
@@ -360,18 +361,18 @@ public sealed class DiskCatalogMakerV5ParserTests
             DiskCatalogMakerV5HierarchyBuilder.Build(DiskCatalogMakerV5Parser.Parse(builder.Build())),
             "item:1:2");
 
-        Assert.Equal(CatalogRecordKind.Folder, row.Kind);
+        Assert.Equal(CatalogItemKind.Folder, row.Kind);
         var properties = Properties(row);
         Assert.Equal("true", properties["Package"]);
         Assert.Equal("Package", properties["Kind"]);
     }
 
-    private static CatalogRecord Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
+    private static CatalogItem Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
     {
         return Assert.Single(document.Records, row => row.Id == nodeId);
     }
 
-    private static IReadOnlyDictionary<string, object?> Properties(CatalogRecord row)
+    private static IReadOnlyDictionary<string, object?> Properties(CatalogItem row)
     {
         return row.Properties;
     }

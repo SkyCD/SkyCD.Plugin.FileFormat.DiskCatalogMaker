@@ -1,4 +1,5 @@
 using System;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -69,7 +70,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         var skippedRecordsCount = 0;
         var importedRecordsCount = 0;
 
-        var nodesById = new Dictionary<string, CatalogRecord>(StringComparer.Ordinal);
+        var nodesById = new Dictionary<string, CatalogItem>(StringComparer.Ordinal);
         var synthesizedFolderPaths = new HashSet<string>(StringComparer.Ordinal);
 
         for (var rowIndex = 1; rowIndex < rawRows.Count; rowIndex++)
@@ -120,7 +121,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         List<string> row,
         int rowIndex,
         Dictionary<DiskCatalogMakerColumn, int> columnMap,
-        Dictionary<string, CatalogRecord> nodesById,
+        Dictionary<string, CatalogItem> nodesById,
         HashSet<string> synthesizedFolderPaths)
     {
         var path = GetValue(row, columnMap, DiskCatalogMakerColumn.Path);
@@ -226,7 +227,7 @@ public static class DiskCatalogMakerHierarchyBuilder
         {
             mediaId = EncodeNodeId($"media:{mediaName}");
             if (!nodesById.ContainsKey(mediaId))
-                nodesById[mediaId] = new CatalogRecord(mediaId, mediaName, CatalogRecordKind.Media);
+                nodesById[mediaId] = new CatalogItem(mediaId, mediaName, CatalogItemKind.Media);
 
             if (isMediaRoot)
             {
@@ -251,7 +252,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             if (!nodesById.ContainsKey(folderId))
             {
                 synthesizedFolderPaths.Add(currentPath);
-                nodesById[folderId] = new CatalogRecord(folderId, folderName, CatalogRecordKind.Folder)
+                nodesById[folderId] = new CatalogItem(folderId, folderName, CatalogItemKind.Folder)
                 {
                     ParentId = currentParentId
                 };
@@ -269,7 +270,7 @@ public static class DiskCatalogMakerHierarchyBuilder
 
             var folderProperties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk);
 
-            nodesById[folderId] = new CatalogRecord(folderId, leafName, CatalogRecordKind.Folder)
+            nodesById[folderId] = new CatalogItem(folderId, leafName, CatalogItemKind.Folder)
             {
                 ParentId = currentParentId,
                 Size = ParseSize(sizeText),
@@ -282,7 +283,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             var fileId = EncodeNodeId($"file:{filePath}");
             var fileProperties = BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk);
 
-            nodesById[fileId] = new CatalogRecord(fileId, leafName, CatalogRecordKind.File)
+            nodesById[fileId] = new CatalogItem(fileId, leafName, CatalogItemKind.File)
             {
                 ParentId = currentParentId,
                 Size = ParseSize(sizeText),

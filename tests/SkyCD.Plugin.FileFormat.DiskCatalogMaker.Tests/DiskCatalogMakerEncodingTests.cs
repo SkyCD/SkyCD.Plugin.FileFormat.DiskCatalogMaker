@@ -1,4 +1,5 @@
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
+using SkyCD.SDK.Models;
 using System;
 using System.IO;
 using System.Linq;
@@ -63,7 +64,7 @@ public sealed class DiskCatalogMakerEncodingTests
         if (name == "diskcatalogmaker-standard-en.txt")
         {
             var folder = Assert.Single(document.Records, row => Equals(row.Name, "Photos"));
-            Assert.Equal(CatalogRecordKind.Folder, folder.Kind);
+            Assert.Equal(CatalogItemKind.Folder, folder.Kind);
             var file = Assert.Single(document.Records, row => Equals(row.Name, "ski-trip.jpg"));
             Assert.Equal(folder.Id, document.Records.Single(row => Equals(row.Name, "2026")).ParentId);
             Assert.Equal(

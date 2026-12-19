@@ -1,4 +1,5 @@
 using System;
+using SkyCD.SDK.Models;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -26,7 +27,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
         ArgumentNullException.ThrowIfNull(catalog);
 
         var warnings = new List<string>(catalog.Warnings);
-        var rows = new List<CatalogRecord>();
+        var rows = new List<CatalogItem>();
 
         var itemsByVolume = catalog.Items
             .GroupBy(static item => item.VolumeId)
@@ -128,7 +129,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
             .ToList();
     }
 
-    private static CatalogRecord BuildVolumeRecord(DiskCatalogMakerV5Volume volume, string nodeId)
+    private static CatalogItem BuildVolumeRecord(DiskCatalogMakerV5Volume volume, string nodeId)
     {
         var properties = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -154,13 +155,13 @@ public static class DiskCatalogMakerV5HierarchyBuilder
             properties["Scanned"] = FormatTimestamp(scanned);
         }
 
-        return new CatalogRecord(nodeId, volume.Name, CatalogRecordKind.Media)
+        return new CatalogItem(nodeId, volume.Name, CatalogItemKind.Media)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
         };
     }
 
-    private static CatalogRecord BuildItemRecord(
+    private static CatalogItem BuildItemRecord(
         DiskCatalogMakerV5Item item,
         string path,
         DiskCatalogMakerV5Volume volume,
@@ -251,9 +252,9 @@ public static class DiskCatalogMakerV5HierarchyBuilder
         AddThumbnailProperties(item, thumbnailsByKey, thumbnailExistence, packageRoot, properties);
 
         var kind = item.Kind is DiskCatalogMakerV5ItemKind.Directory or DiskCatalogMakerV5ItemKind.Package
-            ? CatalogRecordKind.Folder
-            : CatalogRecordKind.File;
-        return new CatalogRecord(nodeId, item.Name, kind)
+            ? CatalogItemKind.Folder
+            : CatalogItemKind.File;
+        return new CatalogItem(nodeId, item.Name, kind)
         {
             ParentId = parentId,
             Size = item.SizeBytes <= long.MaxValue ? (long)item.SizeBytes : 0L,

@@ -1,4 +1,5 @@
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
+using SkyCD.SDK.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -144,12 +145,12 @@ public sealed class DiskCatalogMakerV5PluginTests
         }
     }
 
-    private static CatalogRecord Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
+    private static CatalogItem Find(DiskCatalogMakerV5ReportDocument document, string nodeId)
     {
         return Assert.Single(document.Records, row => row.Id == nodeId);
     }
 
-    private static IReadOnlyDictionary<string, object?> Properties(CatalogRecord row)
+    private static IReadOnlyDictionary<string, object?> Properties(CatalogItem row)
     {
         return row.Properties;
     }

@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
@@ -18,7 +19,10 @@ internal static class ReaderFixture
     internal static async Task<DiskCatalogMakerReportDocument> ReadTextAsync(string path,
         CancellationToken cancellationToken = default)
     {
-        var (records, metadata) = new DiskCatalogMakerPlugin(new RecordingTranslationService()).ReadAsync(path, cancellationToken);
+        using var catalog = new InMemoryCatalogRepository();
+        await new DiskCatalogMakerPlugin(new RecordingTranslationService()).ReadAsync(path, catalog, cancellationToken);
+        var records = catalog.Items.GetAll();
+        var metadata = catalog.Properties;
         var items = await records.ToArrayAsync(cancellationToken);
         return new DiskCatalogMakerReportDocument(items, ReadSummary<DiskCatalogMakerImportSummary>(metadata));
     }
@@ -33,7 +37,10 @@ internal static class ReaderFixture
     internal static async Task<DiskCatalogMakerV5ReportDocument> ReadV5Async(string path,
         CancellationToken cancellationToken = default)
     {
-        var (records, metadata) = new DiskCatalogMakerV5Plugin().ReadAsync(path, cancellationToken);
+        using var catalog = new InMemoryCatalogRepository();
+        await new DiskCatalogMakerV5Plugin().ReadAsync(path, catalog, cancellationToken);
+        var records = catalog.Items.GetAll();
+        var metadata = catalog.Properties;
         var items = await records.ToArrayAsync(cancellationToken);
         return new DiskCatalogMakerV5ReportDocument(items, ReadSummary<DiskCatalogMakerV5ImportSummary>(metadata));
     }

@@ -13,12 +13,12 @@
         <Nullable>enable</Nullable>
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
-        <AssemblyTitle>DiskCatalogMaker</AssemblyTitle>
+        <AssemblyTitle>DiskCatalogMaker Fileformats (readonly)</AssemblyTitle>
     </PropertyGroup>
     <PropertyGroup>
         <Version>0.1.7</Version>
         <PackageId>SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageId>
-        <Description>Import native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker.</Description>
+        <Description>Open native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker in read-only mode.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageProjectUrl>

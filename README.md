@@ -4,20 +4,20 @@
 [![Downloads](https://img.shields.io/github/downloads/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker/total?style=flat-square)](https://github.com/SkyCD/SkyCD.Plugin.FileFormat.DiskCatalogMaker/releases)
 [![SkyCD v3.0+](https://img.shields.io/badge/SkyCD-v3.0%2B-blue?style=flat-square)](https://github.com/SkyCD/SkyCD/releases)
 
-# DiskCatalogMaker
+# DiskCatalogMaker Fileformats (readonly)
 
 This plugin lets SkyCD open catalogs made by [DiskCatalogMaker](https://diskcatalogmaker.com/), a
 catalog program for [macOS](https://www.apple.com/macos/) that keeps one record of the files on your
 discs, drives, disk images and network shares. Two kinds of file open in SkyCD: the program's own
 catalog file (`.dcmf`, or a `.dcmd` package folder) and a plain text report exported from it.
-Importing is read-only: SkyCD never changes the original file and cannot write either format back.
+Opening is read-only: SkyCD never changes the original file and cannot write either format back.
 
 ## Installation
 
 ### From the SkyCD marketplace (recommended)
 
 1. Open SkyCD and go to **Options → Plugins**.
-2. Search for "DiskCatalogMaker" in the marketplace and choose **Install**.
+2. Search for "DiskCatalogMaker Fileformats (readonly)" in the marketplace and choose **Install**.
 3. SkyCD activates the plugin; restart is not required.
 
 ### Manual installation

@@ -1,13 +1,15 @@
 using System.Threading.Tasks;
-using SkyCD.SDK.Services;
-using SkyCD.SDK.Models;
 using SkyCD.SDK.Localization;
+using SkyCD.SDK.Database.Catalog;
+using SkyCD.SDK.Database.Catalog.Items;
 using CsvHelper;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.FileFormats;
+using SkyCD.SDK.FileFormats.Detection;
+using SkyCD.SDK.FileFormats.Reading;
 using SkyCD.Text.Encodings;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -23,7 +25,7 @@ namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 /// <summary>
 /// File format capability plugin for importing DiskCatalogMaker text exports.
 /// </summary>
-public sealed class DiskCatalogMakerPlugin : IFileReader, IContentAwareFileFormatCapability
+public sealed class DiskCatalogMakerPlugin : IFileReaderCapability, IContentAwareFileFormatCapability
 {
     public DiskCatalogMakerPlugin(ITranslationService registry)
     {

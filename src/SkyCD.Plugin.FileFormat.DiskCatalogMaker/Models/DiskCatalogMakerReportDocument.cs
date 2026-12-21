@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Database.Catalog.Items;
+
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 

@@ -6,10 +6,10 @@ using System.Text;
 using System.Threading.Tasks;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
+
 using Xunit;
 
-using SkyCD.SDK.Capabilities.Catalog;
+
 using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;

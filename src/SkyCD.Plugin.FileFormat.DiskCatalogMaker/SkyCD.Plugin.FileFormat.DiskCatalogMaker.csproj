@@ -16,7 +16,7 @@
         <AssemblyTitle>DiskCatalogMaker Fileformats (readonly)</AssemblyTitle>
     </PropertyGroup>
     <PropertyGroup>
-        <Version>0.1.7</Version>
+        <Version>0.1.8</Version>
         <PackageId>SkyCD.Plugin.FileFormat.DiskCatalogMaker</PackageId>
         <Description>Open native v5 catalogs (.dcmf and .dcmd) and text exports from DiskCatalogMaker in read-only mode.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>

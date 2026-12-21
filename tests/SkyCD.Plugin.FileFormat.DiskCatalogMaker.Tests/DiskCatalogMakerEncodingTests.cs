@@ -1,16 +1,16 @@
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.FileFormats;
+
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 
-using SkyCD.SDK.Capabilities.Catalog;
+
 using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;

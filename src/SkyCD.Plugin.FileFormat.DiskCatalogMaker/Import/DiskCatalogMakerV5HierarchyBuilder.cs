@@ -1,10 +1,10 @@
 using System;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
-using SkyCD.SDK.Capabilities.Catalog;
+
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
@@ -157,7 +157,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
 
         return new CatalogItem(nodeId, volume.Name, CatalogItemKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(properties)
         };
     }
 
@@ -258,7 +258,7 @@ public static class DiskCatalogMakerV5HierarchyBuilder
         {
             ParentId = parentId,
             Size = item.SizeBytes <= long.MaxValue ? (long)item.SizeBytes : 0L,
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(properties)
         };
     }
 

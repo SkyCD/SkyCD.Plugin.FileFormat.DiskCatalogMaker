@@ -1,5 +1,5 @@
 using System;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using SkyCD.Text.Formatting;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
-using SkyCD.SDK.Capabilities.Catalog;
+
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 
@@ -234,7 +234,7 @@ public static class DiskCatalogMakerHierarchyBuilder
                 nodesById[mediaId] = nodesById[mediaId] with
                 {
                     Size = ParseSize(sizeText),
-                    Properties = new SkyCD.SDK.Properties.PropertiesCollection(BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk))
+                    Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(BuildProperties(path, createdText, modifiedText, kindText, creator, typeCode, comments, label, disk))
                 };
                 return;
             }
@@ -274,7 +274,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             {
                 ParentId = currentParentId,
                 Size = ParseSize(sizeText),
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection(folderProperties)
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(folderProperties)
             };
         }
         else
@@ -287,7 +287,7 @@ public static class DiskCatalogMakerHierarchyBuilder
             {
                 ParentId = currentParentId,
                 Size = ParseSize(sizeText),
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection(fileProperties)
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(fileProperties)
             };
         }
     }

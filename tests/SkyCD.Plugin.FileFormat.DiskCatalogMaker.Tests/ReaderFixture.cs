@@ -1,7 +1,7 @@
 using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+
 using SkyCD.TestSupport;
 using System.Collections.Generic;
 using System.IO;

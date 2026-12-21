@@ -1,10 +1,13 @@
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog;
+using SkyCD.SDK.Database.Catalog.Items;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Import;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Parsing;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.FileFormats;
+using SkyCD.SDK.FileFormats.Detection;
+using SkyCD.SDK.FileFormats.Reading;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -20,7 +23,7 @@ namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 /// (.dcmf single-file catalogs and .dcmd package catalogs).
 /// </summary>
 public sealed class DiskCatalogMakerV5Plugin :
-    IFileReader,
+    IFileReaderCapability,
     IContentAwareFileFormatCapability,
     IFolderAwareFileFormatCapability
 {

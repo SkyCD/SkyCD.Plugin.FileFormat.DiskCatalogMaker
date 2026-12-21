@@ -1,18 +1,19 @@
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Exceptions;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.Database.Catalog.Items;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.FileFormats.Reading;
+using SkyCD.SDK.FileFormats.Writing;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker;
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.Plugin.FileFormat.DiskCatalogMaker.Models;
 
-using SkyCD.SDK.Capabilities.Catalog;
+
 using static SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests.ReaderFixture;
 
 namespace SkyCD.Plugin.FileFormat.DiskCatalogMaker.Tests;
@@ -118,8 +119,8 @@ public sealed class DiskCatalogMakerV5PluginTests
     [Fact]
     public void Capability_OnlyProvidesReaderRole()
     {
-        IFileReader reader = plugin;
-        Assert.False(reader is IFileWriter);
+        IFileReaderCapability reader = plugin;
+        Assert.False(reader is IFileWriterCapability);
     }
 
     private static byte[] BuildCatalog()
